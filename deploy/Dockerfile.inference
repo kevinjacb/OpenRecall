@@ -10,7 +10,7 @@
 #   docker build -f deploy/Dockerfile.inference -t openrecall-inference:cpu .
 #
 # The nvidia profile is this same image on a CUDA base with
-# OPENRECALL_FASTER_WHISPER_DEVICE=cuda — same backend code, different device.
+# OPENRECALL__ASR__FASTER_WHISPER__DEVICE=cuda — same backend code, different device.
 #
 # syntax=docker/dockerfile:1
 ARG PYTHON_VERSION=3.13
@@ -83,14 +83,14 @@ RUN mkdir -p /models && chown ${UID}:${GID} /models
 VOLUME ["/models"]
 ENV HF_HOME=/models \
     PYTHONUNBUFFERED=1 \
-    OPENRECALL_ASR_BACKEND=faster_whisper \
-    OPENRECALL_FASTER_WHISPER_DEVICE=cpu \
-    OPENRECALL_FASTER_WHISPER_COMPUTE_TYPE=int8 \
+    OPENRECALL__ASR__MODULE=faster_whisper \
+    OPENRECALL__ASR__FASTER_WHISPER__DEVICE=cpu \
+    OPENRECALL__ASR__FASTER_WHISPER__COMPUTE_TYPE=int8 \
     # Measured on CPU int8: large-v3-turbo runs at 0.49x realtime and falls
     # behind live audio permanently, at which point the gateway's bounded ASR
     # queue starts dropping real packets. small.en measures 3.51x. Do not
     # raise this default without measuring on the target hardware.
-    OPENRECALL_FASTER_WHISPER_MODEL=small.en
+    OPENRECALL__ASR__FASTER_WHISPER__MODEL=small.en
 
 USER ${UID}:${GID}
 EXPOSE 8767

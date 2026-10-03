@@ -56,21 +56,22 @@ migration, remote access.
 ## Configure it
 
 **[`server/config.example.toml`](server/config.example.toml) is the single
-reference.** Every setting is there with its environment variable and what it
-does. Copy it to `server/config.toml`, or export the variables — real
-environment variables win over the file.
+reference.** Copy it to `server/config.toml`. Validate with
+`python scripts/run_gateway.py --check-config`; convert an old
+environment-variable setup with `scripts/migrate_config.py --from-env`
+(or `--from-file`). One-off overrides use `OPENRECALL__SECTION__KEY`
+(e.g. `OPENRECALL__ASR__MODULE=faster_whisper`); the old per-setting
+variables are refused at startup. Containers read the same file
+(see [`deploy/README.md`](deploy/README.md)).
 
-The four you are most likely to touch:
+The ones you are most likely to touch:
 
 | Setting | Why |
 |---|---|
-| `[llm] model` / `base_url` | Memory extraction. Any OpenAI-compatible endpoint. |
-| `[embed] model` / `base_url` | Vector search. |
-| `[asr] backend` | `whisper` · `parakeet` (both Apple-only) · `faster_whisper` (CPU **and** CUDA). |
-| `[inference] url` | Unset runs transcription in-process; set it to run it elsewhere, e.g. on a GPU box. |
-
-A test asserts every variable the code reads is documented there, so it cannot
-drift.
+| `[llm.openai_compatible] model` / `base_url` | Memory extraction. Any OpenAI-compatible endpoint. |
+| `[embed.openai_compatible] model` / `base_url` | Vector search. |
+| `[asr] module` | `whisper_mlx` · `parakeet` (both Apple-only) · `faster_whisper` (CPU **and** CUDA). |
+| `[asr] url` | Run transcription elsewhere, e.g. on a GPU box. |
 
 ## Build the other tiers
 

@@ -4,7 +4,7 @@
 # speaker embedding are NOT here. They need an accelerator, and a container on
 # macOS cannot reach Metal, so they run in the inference service (which is
 # native on the apple profile and a CUDA container on nvidia) and this image
-# talks to it over HTTP via OPENRECALL_INFERENCE_URL.
+# talks to it over HTTP via [asr].url in config.toml.
 #
 # Build context is the REPO ROOT, so deploy/ and server/ are both reachable:
 #   docker build -f deploy/Dockerfile -t openrecall-core:dev .

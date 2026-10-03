@@ -59,3 +59,6 @@ deploy/data/
 # public artifact. The root copy was already ignored; server/docs/superpowers
 # was tracked only because this pattern was anchored.
 **/docs/superpowers/
+
+# --- Per-machine generated deploy config ---
+deploy/config.toml

@@ -70,8 +70,10 @@ exact number isn't load-bearing — what matters is `0 failed`).
   '.[dev]'` (the `-e` editable install puts `src/` on the path).
 - **`cannot import noisereduce`** — that's an optional extra; either
   `pip install -e '.[denoise]'` or ignore (those tests skip, they don't fail).
-- **A test needs a model** — some integration tests want `OPENRECALL_LLM_MODEL`
-  / `OPENRECALL_EMBED_MODEL` set, or `OPENRECALL_VLM_MODEL=dummy` for CI. If a
+- **A test needs a model** — some integration tests want `[llm.openai_compatible] model`
+  / `[embed.openai_compatible] model` set in config.toml (or the overrides
+  `OPENRECALL__LLM__OPENAI_COMPATIBLE__MODEL` / `OPENRECALL__EMBED__OPENAI_COMPATIBLE__MODEL`),
+  or `OPENRECALL__VISION__OPENAI_COMPATIBLE__MODEL=dummy` for CI. If a
   test errors with a connection refused, that's the cause — it's not a code
   regression.
 
