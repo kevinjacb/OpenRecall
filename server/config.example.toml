@@ -231,3 +231,5 @@
 # Top-level keys (not in any [section]) are used verbatim as env-var names, for
 # any value that does not fit the OPENRECALL_{SECTION}_{KEY} shape. Example:
 # OPENRECALL_PARAKEET_MODEL = "tdt-small"
+# OPENRECALL_CONFIG — path to this config file. Defaults to ./config.toml.
+# OPENRECALL_CONFIG = "config.toml"
