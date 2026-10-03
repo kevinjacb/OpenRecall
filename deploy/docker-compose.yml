@@ -47,7 +47,7 @@ services:
       # --- Inference: native on this host (apple profile) ---
       # The sidecar must be started with --host 0.0.0.0; its default of
       # 127.0.0.1 is not reachable from inside a container.
-      OPENRECALL__ASR__URL: ${OPENRECALL_INFERENCE_URL_OVERRIDE:-http://host.docker.internal:8767}
+      OPENRECALL__ASR__URL: ${OPENRECALL_INFERENCE_URL_OVERRIDE:-${OPENRECALL_INFERENCE_URL:-http://host.docker.internal:8767}}
       # --- LLM / embed / vision endpoints: host Ollama ---
       # These default to localhost:11434 in code, which inside a container is
       # the container itself, so extraction would fail silently. Model names

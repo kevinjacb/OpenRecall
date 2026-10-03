@@ -7,8 +7,11 @@
 #   ./deploy/deploy.sh --profile X  # override detection (apple|nvidia|cpu|cloud)
 #
 # Generation is idempotent: an existing .env is never overwritten without
-# --force, because it holds the operator's endpoints and model choices and
-# clobbering it silently would be worse than doing nothing.
+# --force, because it holds the operator's endpoints and clobbering it
+# silently would be worse than doing nothing. .env carries only compose-level
+# facts (uid/gid, data dir, endpoints); models and every other server setting
+# live in deploy/config.toml, which is written once and never regenerated
+# (--force replaces .env only, not config.toml).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,7 +27,7 @@ while [ $# -gt 0 ]; do
         --force)   FORCE=1 ;;
         --detect)  DETECT_ONLY=1 ;;
         --profile) PROFILE_OVERRIDE="${2:-}"; shift ;;
-        -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -116,7 +119,15 @@ fi
 if [ -e "$ENV_FILE" ] && [ "$FORCE" != "1" ]; then
     echo
     echo "$ENV_FILE already exists — leaving it alone."
-    echo "It holds your endpoints and model choices; pass --force to regenerate."
+    echo "It holds your endpoints; pass --force to regenerate it (config.toml is never regenerated)."
+    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?OPENRECALL_(INFERENCE_URL=|LLM_|EMBED_|VLM_|ASR_BACKEND=|FASTER_WHISPER_|WHISPER_|SPEAKER_|PARAKEET_)' "$ENV_FILE"; then
+        echo
+        echo "WARNING: $ENV_FILE sets old-style server settings (OPENRECALL_LLM_*, _EMBED_*,"
+        echo "_VLM_*, _ASR_BACKEND, _FASTER_WHISPER_*, _WHISPER_*, _SPEAKER_*, _PARAKEET_*)."
+        echo "These are no longer read; model and engine choices now live in deploy/config.toml."
+        echo "To migrate them:"
+        echo "    set -a; . deploy/.env; set +a; python server/scripts/migrate_config.py --from-env > deploy/config.toml"
+    fi
 else
     umask 077          # endpoints and, later, possibly keys
     cat > "$ENV_FILE" <<EOF
