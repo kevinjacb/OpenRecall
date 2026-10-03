@@ -15,12 +15,12 @@ or cloud — via env (nothing hardcoded):
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 
+from openrecall_server.config.cli import add_config_arguments, load_for_cli
+from openrecall_server.config.bridge import build_vision_model
 from openrecall_server.media.blob import FilesystemBlobStore
 from openrecall_server.memory.store import SqliteAtomStore
-from openrecall_server.vision.model import OpenAICompatibleVisionModel
 from openrecall_server.vision.pipeline import VisionPipeline
 
 
@@ -31,9 +31,13 @@ def main() -> None:
     ap.add_argument("--at-ms", type=int, default=0, help="capture offset in the session timeline")
     ap.add_argument("--atoms-db", default="data/atoms.db")
     ap.add_argument("--blobs-dir", default="data/blobs")
+    add_config_arguments(ap)
     args = ap.parse_args()
+    cfg = load_for_cli(args)
 
-    vision = OpenAICompatibleVisionModel.from_env(os.environ)
+    vision = build_vision_model(cfg)
+    if vision is None:
+        raise SystemExit('[vision] module is "none"; set it to "openai_compatible" in config.toml')
     image = Path(args.image).read_bytes()
     media_type = "image/png" if args.image.lower().endswith(".png") else "image/jpeg"
 

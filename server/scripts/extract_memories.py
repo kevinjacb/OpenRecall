@@ -20,16 +20,15 @@ use ``scripts/reextract.py`` instead.
 from __future__ import annotations
 
 import argparse
-import os
 from datetime import datetime, timezone
 
+from openrecall_server.config.cli import add_config_arguments, load_for_cli
+from openrecall_server.config.bridge import build_chat_model, build_text_embedder
 from openrecall_server.agent.metrics import InMemoryMetricsRecorder
 from openrecall_server.events.store import SqliteEventStore
-from openrecall_server.memory.embeddings import OpenAICompatibleEmbedder
 from openrecall_server.memory.extraction_worker import ExtractionWorker
 from openrecall_server.memory.extract import LLMExtractor
 from openrecall_server.memory.index import SqliteMemoryIndex
-from openrecall_server.memory.llm import OpenAICompatibleChatModel
 from openrecall_server.memory.stages import (
     EmbeddingStage,
     ExtractionStage,
@@ -49,11 +48,12 @@ def main() -> None:
     ap.add_argument("--events-db", default="data/events.db")
     ap.add_argument("--atoms-db", default="data/atoms.db")
     ap.add_argument("--index-db", default="data/memory_index.db")
+    add_config_arguments(ap)
     args = ap.parse_args()
+    cfg = load_for_cli(args)
 
-    env = os.environ
-    chat = OpenAICompatibleChatModel.from_env(env)
-    embedder = OpenAICompatibleEmbedder.from_env(env)
+    chat = build_chat_model(cfg.llm)
+    embedder = build_text_embedder(cfg)
     print(f"extracting with LLM={chat.model} via {chat.base_url}, "
           f"embedder={embedder.model} via {embedder.base_url}")
 

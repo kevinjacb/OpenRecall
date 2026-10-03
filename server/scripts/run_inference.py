@@ -11,23 +11,10 @@ as the in-process backends; running everything in one process stays the default.
                                              # or '.[fasterwhisper]' off Apple Silicon
     python scripts/run_inference.py --port 8767
 
-Backend selection reads the *same* ``OPENRECALL_*`` environment the gateway
-reads, so one config source drives both processes:
-
-  OPENRECALL_ASR_BACKEND            whisper (default) | parakeet | faster_whisper
-  OPENRECALL_PARAKEET_MODEL         HuggingFace repo id for the parakeet backend
-  OPENRECALL_FASTER_WHISPER_MODEL   Whisper size alias / CT2 model id (portable backend)
-  OPENRECALL_FASTER_WHISPER_DEVICE  cpu | cuda | auto  — the portability switch
-  OPENRECALL_FASTER_WHISPER_COMPUTE_TYPE
-                                    CTranslate2 quantization (int8 on CPU, float16 on CUDA)
-  OPENRECALL_WHISPER_*              the server-side noise-filter thresholds
-  OPENRECALL_SPEAKER_EMBED_MODEL    "fake" for the deterministic test embedder;
-                                    anything else (incl. unset) -> Resemblyzer
-  OPENRECALL_SPEAKER_MIN_SPEECH_MS  minimum window the embedder will embed
-
-``OPENRECALL_ASR_MODE`` is deliberately *not* read here: scheduling (hop vs
-utterance) is the gateway's rolling-buffer concern, above this seam. This
-service transcribes exactly the buffer it is handed.
+Reads the same config.toml as the gateway (`--config`, `$OPENRECALL_CONFIG`, or
+`./config.toml`): `[asr] module` and its `[asr.<module>]` table, and
+`[speaker] module`. `[asr] mode` is not read here — scheduling is the gateway's
+concern.
 
 Both models are loaded lazily, ON the dedicated thread that will later run
 them (see ``inference/service.py``): MLX arrays belong to the thread that
@@ -41,16 +28,17 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 
 from aiohttp import web
+
+from openrecall_server.config.cli import add_config_arguments, load_for_cli
 
 log = logging.getLogger(__name__)
 
 _WARM_MS = 1000  # 1 s of silence: enough to force a real load + one inference
 
 
-def build_backend(env, model_override: str | None = None):
+def build_backend(app_cfg):
     """Construct the ASR backend the env selects, WITHOUT loading its model.
 
     Mirrors ``gateway.adapter.build_pipeline_factory``'s backend selection —
@@ -63,9 +51,9 @@ def build_backend(env, model_override: str | None = None):
     * no ``inference_lock``. The service gives ASR a single dedicated thread,
       so calls are already serialized; the lock would be a no-op.
     """
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.config.bridge import to_agent_config
 
-    cfg = load_agent_config(env)
+    cfg = to_agent_config(app_cfg)
     if cfg.asr.backend == "parakeet":
         from openrecall_server.ingest.parakeet_streaming import (
             DEFAULT_PARAKEET_MODEL,
@@ -116,7 +104,7 @@ def build_backend(env, model_override: str | None = None):
     # Whisper's "model" is the repo-name string, not a loaded object;
     # mlx_whisper caches the weights at module level on first transcribe.
     return WhisperStreamingBackend(
-        model=model_override or DEFAULT_MODEL,
+        model=app_cfg.asr.whisper_mlx.model or DEFAULT_MODEL,
         no_speech_threshold=w.no_speech_threshold,
         logprob_threshold=w.logprob_threshold,
         compression_ratio_threshold=w.compression_ratio_threshold,
@@ -127,7 +115,7 @@ def build_backend(env, model_override: str | None = None):
     )
 
 
-def build_embedder(env):
+def build_embedder(app_cfg):
     """Construct the speaker embedder the env selects (model still unloaded).
 
     Reuses ``ingest.speaker_embedder.select_embedder`` rather than re-deriving
@@ -140,10 +128,10 @@ def build_embedder(env):
     module graphs would mean an import-time error anywhere in them takes
     inference down with it.
     """
-    from openrecall_server.ingest.speaker_config import load_speaker_config
+    from openrecall_server.config.bridge import to_speaker_config
     from openrecall_server.ingest.speaker_embedder import select_embedder
 
-    return select_embedder(load_speaker_config(env))
+    return select_embedder(to_speaker_config(app_cfg))
 
 
 def add_warmup(app, backend, embedder) -> None:
@@ -206,18 +194,19 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1",
                     help="bind address (default: loopback — this service is unauthenticated)")
     ap.add_argument("--port", type=int, default=8767)
-    ap.add_argument("--model", default=None, help="override the MLX-whisper model repo")
+    add_config_arguments(ap)
     args = ap.parse_args()
+    cfg = load_for_cli(args)
 
     logging.basicConfig(
-        level=logging.INFO,
+        level=getattr(logging, cfg.log.level),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
     from openrecall_server.inference.service import build_app
 
-    backend = build_backend(os.environ, model_override=args.model)
-    embedder = build_embedder(os.environ)
+    backend = build_backend(cfg)
+    embedder = build_embedder(cfg)
     app = build_app(backend=backend, embedder=embedder)
     add_warmup(app, backend, embedder)
     print(f"inference service on http://{args.host}:{args.port}", flush=True)

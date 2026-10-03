@@ -15,9 +15,9 @@ hardcoded):
 from __future__ import annotations
 
 import argparse
-import os
 
-from openrecall_server.memory.embeddings import OpenAICompatibleEmbedder
+from openrecall_server.config.cli import add_config_arguments, load_for_cli
+from openrecall_server.config.bridge import build_text_embedder
 from openrecall_server.memory.index import SqliteMemoryIndex
 from openrecall_server.memory.retrieval import IndexingPipeline, MemoryRetriever
 from openrecall_server.memory.store import SqliteAtomStore
@@ -30,9 +30,11 @@ def main() -> None:
     ap.add_argument("-k", type=int, default=5, help="number of results")
     ap.add_argument("--atoms-db", default="data/atoms.db")
     ap.add_argument("--index-db", default="data/index.db")
+    add_config_arguments(ap)
     args = ap.parse_args()
+    cfg = load_for_cli(args)
 
-    embedder = OpenAICompatibleEmbedder.from_env(os.environ)
+    embedder = build_text_embedder(cfg)
     atoms = SqliteAtomStore(args.atoms_db)
     index = SqliteMemoryIndex(args.index_db)
 

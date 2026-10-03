@@ -31,18 +31,17 @@ e.g. ``set -a; source .env; set +a`` — the same way you launch the gateway.
 from __future__ import annotations
 
 import argparse
-import os
 import sqlite3
 import time
 from pathlib import Path
 
+from openrecall_server.config.cli import add_config_arguments, load_for_cli
+from openrecall_server.config.bridge import build_chat_model, build_text_embedder
 from openrecall_server.agent.metrics import InMemoryMetricsRecorder
 from openrecall_server.events.store import SqliteEventStore
-from openrecall_server.memory.embeddings import OpenAICompatibleEmbedder
 from openrecall_server.memory.extraction_worker import ExtractionWorker
 from openrecall_server.memory.extract import LLMExtractor, LLMParseError
 from openrecall_server.memory.index import SqliteMemoryIndex
-from openrecall_server.memory.llm import OpenAICompatibleChatModel
 from openrecall_server.memory.stages import (
     EmbeddingStage,
     ExtractionStage,
@@ -72,11 +71,12 @@ def main() -> None:
     ap.add_argument("--keep-cursors", action="store_true",
                     help="do not reset cursors; only re-extract sessions whose "
                          "recorded cursor version mismatches the current extractor")
+    add_config_arguments(ap)
     args = ap.parse_args()
+    cfg = load_for_cli(args)
 
-    env = os.environ
-    embedder = OpenAICompatibleEmbedder.from_env(env)
-    chat = OpenAICompatibleChatModel.from_env(env)
+    embedder = build_text_embedder(cfg)
+    chat = build_chat_model(cfg.llm)
     print(f"re-extracting with LLM={chat.model} via {chat.base_url}, "
           f"embedder={embedder.model} via {embedder.base_url}")
     print(f"extractor_version={EXTRACTOR_VERSION}")
