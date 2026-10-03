@@ -67,3 +67,67 @@ def test_proxy_forwards_plain_attributes():
     proxy = AffineProxy(target, ex)
     assert proxy.owner == target.owner
     ex.shutdown()
+
+
+def test_proxy_rejects_generator_methods():
+    """IMPORTANT 2: generator methods should raise TypeError."""
+    import pytest
+
+    class Generable:
+        def gen_method(self):
+            yield 1
+            yield 2
+
+    ex = AffinityExecutor("t")
+    target = ex.run(Generable)
+    proxy = AffineProxy(target, ex)
+
+    with pytest.raises(TypeError, match="generator"):
+        proxy.gen_method()
+    ex.shutdown()
+
+
+def test_proxy_rejects_async_methods():
+    """IMPORTANT 2: async methods should raise TypeError."""
+    import pytest
+
+    class Asyncable:
+        async def async_method(self):
+            return 42
+
+    ex = AffinityExecutor("t")
+    target = ex.run(Asyncable)
+    proxy = AffineProxy(target, ex)
+
+    with pytest.raises(TypeError, match="coroutine"):
+        proxy.async_method()
+    ex.shutdown()
+
+
+def test_proxy_getattr_default():
+    """IMPORTANT 2: getattr with default should work."""
+    ex = AffinityExecutor("t")
+    target = ex.run(ThreadBound)
+    proxy = AffineProxy(target, ex)
+
+    assert getattr(proxy, "nonexistent", 7) == 7
+    ex.shutdown()
+
+
+def test_proxy_method_can_call_self_without_deadlock():
+    """IMPORTANT 2: a method calling another method on the same target should not deadlock."""
+    class SelfCaller:
+        def get_value(self):
+            return 21
+
+        def double_via_self(self):
+            # This calls self.get_value on the target, not through the proxy
+            return self.get_value() * 2
+
+    ex = AffinityExecutor("t")
+    target = ex.run(SelfCaller)
+    proxy = AffineProxy(target, ex)
+
+    result = proxy.double_via_self()
+    assert result == 42
+    ex.shutdown()

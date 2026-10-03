@@ -110,6 +110,10 @@ def plan_modules(registry: Registry, selections: list[Selection]) -> list[Planne
     problems: list[str] = []
     planned: dict[str, PlannedModule] = {}
     for sel in selections:
+        # SMALL 4: detect duplicate selections for same slot
+        if sel.slot in planned:
+            problems.append(f'[{sel.slot}] selected more than once')
+            continue
         try:
             spec = registry.get(sel.slot, sel.module)
         except ConfigError as e:
@@ -124,11 +128,23 @@ def plan_modules(registry: Registry, selections: list[Selection]) -> list[Planne
             continue
         missing = _missing(spec.requires)
         if missing:
-            problems.append(
-                f'[{sel.slot}] module = "{sel.module}" needs {", ".join(missing)}: '
-                f"pip install -e '.[{spec.extra}]'")
+            # SMALL 3: if extra is None, say "missing packages" not pip line
+            if spec.extra is None:
+                problems.append(
+                    f'[{sel.slot}] module = "{sel.module}" needs missing Python packages: '
+                    f"{', '.join(missing)}")
+            else:
+                problems.append(
+                    f'[{sel.slot}] module = "{sel.module}" needs {", ".join(missing)}: '
+                    f"pip install -e '.[{spec.extra}]'")
             continue
-        planned[sel.slot] = PlannedModule(spec, settings, spec.capabilities(settings))
+        # SMALL 5: catch exception from capabilities
+        try:
+            capabilities = spec.capabilities(settings)
+        except Exception as e:
+            problems.append(f'[{sel.slot}.{sel.module}] capabilities failed: {e}')
+            continue
+        planned[sel.slot] = PlannedModule(spec, settings, capabilities)
     for slot, p in planned.items():
         for dep in p.spec.depends_on:
             if dep not in planned and not any(s.slot == dep for s in selections):
@@ -188,26 +204,30 @@ class BuiltModules:
 
 def build_modules(planned: list[PlannedModule], data_dir: Path) -> BuiltModules:
     built = BuiltModules()
-    for p in planned:
-        spec = p.spec
+    try:
+        for p in planned:
+            spec = p.spec
 
-        def get(slot: str, _spec: ModuleSpec = spec) -> Any:
-            if slot not in _spec.depends_on:
-                raise ConfigError(
-                    f"[{_spec.slot}] {_spec.name} asked for [{slot}] without declaring it "
-                    f"in depends_on")
-            return built.get(slot)
+            def get(slot: str, _spec: ModuleSpec = spec) -> Any:
+                if slot not in _spec.depends_on:
+                    raise ConfigError(
+                        f"[{_spec.slot}] {_spec.name} asked for [{slot}] without declaring it "
+                        f"in depends_on")
+                return built.get(slot)
 
-        ctx = BuildContext(data_dir=data_dir, logger=logging.getLogger(
-            f"openrecall_server.modules.{spec.slot}.{spec.name}"), get=get)
-        if spec.thread_affine:
-            executor = AffinityExecutor(f"{spec.slot}-{spec.name}")
-            built._executors[spec.slot] = executor
-            obj = AffineProxy(executor.run(spec.build, p.settings, ctx), executor)
-        else:
-            obj = spec.build(p.settings, ctx)
-        warmup = getattr(obj, "warmup", None)
-        if callable(warmup):
-            warmup()
-        built._objects[spec.slot] = obj
+            ctx = BuildContext(data_dir=data_dir, logger=logging.getLogger(
+                f"openrecall_server.modules.{spec.slot}.{spec.name}"), get=get)
+            if spec.thread_affine:
+                executor = AffinityExecutor(f"{spec.slot}-{spec.name}")
+                built._executors[spec.slot] = executor
+                obj = AffineProxy(executor.run(spec.build, p.settings, ctx), executor)
+            else:
+                obj = spec.build(p.settings, ctx)
+            warmup = getattr(obj, "warmup", None)
+            if callable(warmup):
+                warmup()
+            built._objects[spec.slot] = obj
+    except BaseException:
+        built.close()
+        raise
     return built

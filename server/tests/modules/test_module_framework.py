@@ -166,3 +166,65 @@ def test_discover_rejects_a_folder_without_module(tmp_path, monkeypatch):
 
 def test_real_module_tree_discovers():
     discover()  # empty until Plan B; must not raise
+
+
+def test_build_cleanup_on_exception():
+    """IMPORTANT 1: if build() or warmup() raises, close() all built modules and shut down affinity executors."""
+    import threading
+
+    closed_modules = []
+
+    class TrackClose:
+        def close(self):
+            closed_modules.append(self)
+
+    def build_a(s, ctx):
+        obj = TrackClose()
+        return obj
+
+    def build_b(s, ctx):
+        raise RuntimeError("build_b failed")
+
+    a = ModuleSpec(slot="first", name="a", settings=EchoSettings, build=build_a, thread_affine=True)
+    b = ModuleSpec(slot="second", name="b", settings=EchoSettings, build=build_b)
+    planned = plan_modules(Registry({("first", "a"): a, ("second", "b"): b}),
+                           [Selection("first", "a", {}), Selection("second", "b", {})])
+
+    with pytest.raises(RuntimeError, match="build_b failed"):
+        build_modules(planned, Path("."))
+
+    assert len(closed_modules) == 1, "module a's close() should have been called"
+    # Check that no "module-" threads remain
+    threads = [t for t in threading.enumerate() if "module-" in t.name]
+    assert not threads, f"affinity executor threads still alive: {[t.name for t in threads]}"
+
+def test_missing_extra_without_name_says_packages_not_pip():
+    """SMALL 3: when extra is None but requires missing, say 'missing packages' not 'pip install'."""
+    spec = echo_spec(extra=None, requires=("definitely_not_installed_pkg_xyz",))
+    with pytest.raises(ConfigError) as e:
+        plan_modules(registry(spec), [Selection("talk", "echo", {})])
+    msg = str(e.value)
+    assert "missing Python packages" in msg
+    assert "pip install" not in msg
+
+
+def test_duplicate_selection_for_same_slot():
+    """SMALL 4: selecting the same slot twice is an error."""
+    spec = echo_spec()
+    with pytest.raises(ConfigError) as e:
+        plan_modules(registry(spec), [Selection("talk", "echo", {"prefix": ">"}),
+                                      Selection("talk", "echo", {"prefix": ">>"})])
+    assert "selected more than once" in str(e.value)
+
+
+def test_capabilities_exception_reported():
+    """SMALL 5: exception from spec.capabilities() is caught and reported."""
+    def bad_capabilities(s):
+        raise ValueError("capabilities broken")
+    
+    spec = echo_spec(capabilities=bad_capabilities)
+    with pytest.raises(ConfigError) as e:
+        plan_modules(registry(spec), [Selection("talk", "echo", {})])
+    msg = str(e.value)
+    assert "capabilities failed" in msg
+    assert "capabilities broken" in msg
