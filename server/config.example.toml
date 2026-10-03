@@ -1,60 +1,84 @@
-# OpenRecall gateway config — copy to config.toml and edit.
+# OpenRecall config — copy to config.toml and edit.
 #
-# This is a persistent, file-based alternative to exporting a wall of
-# OPENRECALL_* environment variables every launch. The gateway loads
-# config.toml (override with --config <path>) at startup and merges it into
-# the environment. REAL ENV VARS WIN: anything you `export` (or set in CI)
-# takes precedence over this file, so this is the convenient default, not a
-# new source of truth that overrides explicit settings.
+# Every process (gateway, inference service, scripts, containers) reads this
+# one file: --config PATH, else $OPENRECALL_CONFIG, else ./config.toml.
+# Any key can be overridden for one run with an environment variable:
+#   OPENRECALL__<SECTION>__<KEY>, e.g. OPENRECALL__ASR__FASTER_WHISPER__TASK=translate
+# Override wins over this file; this file wins over the built-in default.
+# Check what a process will actually use:  python scripts/run_gateway.py --check-config
 #
-# Sectioned keys flatten to OPENRECALL_{SECTION}_{KEY}. Each section below
-# documents the real env-var name it maps to. A missing file is a no-op, so
-# deleting/renaming config.toml reverts to the built-in defaults + env vars.
-# Everything commented out == the built-in default. Uncomment to change.
+# A "slot" section ([asr], [speaker], [denoise], [llm], [embed], [vision], [agent])
+# picks a module with `module = "…"`, and that module's settings live in the
+# [<slot>.<module>] table below it. Tables for modules you are not using are
+# ignored (but still type-checked).
+#
+# Everything commented out is the built-in default. Uncomment to change.
 
-# ---- ASR backend (which transcription engine) ----
+# ---- ASR (which transcription engine) ----
 [asr]
-# OPENRECALL_ASR_BACKEND — "whisper" (default; mlx-whisper), "parakeet"
-#   (NVIDIA Parakeet-TDT; transducer, no Whisper near-silence phantoms), or
-#   "faster_whisper" (CTranslate2).
-#   whisper and parakeet are MLX, i.e. Apple-Silicon-only. faster_whisper is
-#   the only backend that runs on plain CPU and on CUDA — same code, one
-#   device argument apart — so it is what every non-Apple deployment uses.
-# backend = "whisper"
-# OPENRECALL_ASR_MODE — "auto" (default), "utterance", or "hop".
-#   "auto" resolves per backend: utterance for parakeet, hop for whisper.
-#   NOTE: with the default backend "whisper" this resolves to "hop", i.e. the
-#   pre-utterance-mode path. Set backend = "parakeet" (or mode = "utterance")
-#   to get one ASR call per detected utterance.
+# "whisper_mlx" (default; mlx-whisper), "parakeet" (NVIDIA Parakeet-TDT;
+# transducer, no Whisper near-silence phantoms) or "faster_whisper"
+# (CTranslate2). whisper_mlx and parakeet are MLX, i.e. Apple-Silicon-only.
+# faster_whisper is the only module that runs on plain CPU and on CUDA — same
+# code, one device argument apart — so it is what every non-Apple deployment uses.
+# module = "whisper_mlx"
+# "auto" (default), "utterance" or "hop". "auto" resolves per module:
+# utterance for parakeet, hop for the Whisper modules. Note that with the
+# default module this resolves to "hop". Set module = "parakeet" (or
+# mode = "utterance") to get one ASR call per detected utterance.
 # mode = "auto"
+# Set to run transcription (and speaker embedding) on the inference host
+# instead of in-process: the URL of scripts/run_inference.py. Start that with
+# --host 0.0.0.0 when the gateway runs in a container (any container on macOS,
+# since Docker there has no Metal access). Absent = in-process.
+# url = "http://127.0.0.1:8767"
+# timeout_s = 30.0                   # per-request budget for the inference host
 
-[faster_whisper]
-# Only read when backend = "faster_whisper". Install: pip install -e
+# Rolling window + hop are CLI flags (--window-ms / --hop-ms), not config keys.
+# window-ms defaults to backend-aware: 5000 for Whisper, 2000 for Parakeet.
+
+[asr.whisper_mlx]
+# mlx-whisper repo id. Absent = the backend's built-in default model.
+# model = "mlx-community/whisper-large-v3-turbo"
+# no_speech_threshold = 0.6          # prob above which a hop counts as no speech
+# logprob_threshold = -1.0           # avg logprob below which text is dropped
+# compression_ratio_threshold = 2.4  # gzip-ratio hallucination gate
+# condition_on_previous_text = false # keep off: it causes drift and hallucination
+# hallucination_blocklist_enabled = true  # drop short phantom phrases
+# hallucination_max_words = 4        # blocklist applies to phrases of <= N words
+# Absent = the backend's built-in phrase set; [] = no phrases.
+# hallucination_phrases = ["thank you", "you"]
+# "webrtc" enables an opt-in webrtcvad gate that skips the decode on pure-noise
+# hops (needs the [vad] pip extra). Absent = off.
+# vad_mode = "webrtc"
+# vad_aggressiveness = 3             # 0..3, webrtc mode only
+
+[asr.faster_whisper]
+# Only used when module = "faster_whisper". Install: pip install -e
 # '.[fasterwhisper]'  (plus '.[cuda]' on an NVIDIA box — see deploy/README.md).
-# OPENRECALL_FASTER_WHISPER_MODEL — a size alias ("large-v3-turbo", "small.en",
-#   "distil-large-v3.5") or a CTranslate2 model dir / HF repo id.
+# A size alias ("large-v3-turbo", "small.en", "distil-large-v3.5") or a
+# CTranslate2 model dir / HF repo id.
 #   MEASURED on CPU int8: large-v3-turbo runs at 0.49x realtime and falls
 #   permanently behind live audio, at which point the ASR worker's bounded
 #   queue starts dropping real packets. small.en measures 3.51x. On a GPU the
 #   large model is the right default.
 # model = "large-v3-turbo"
-# OPENRECALL_FASTER_WHISPER_DEVICE — "auto" (default; CUDA if a GPU is
-#   visible, else CPU), "cpu", or "cuda".
+# "auto" (default; CUDA if a GPU is visible, else CPU), "cpu" or "cuda".
 # device = "auto"
-# OPENRECALL_FASTER_WHISPER_COMPUTE_TYPE — "default" keeps the model's saved
-#   precision. Use "int8" on CPU (~2-4x faster, small quality cost) and
-#   "float16" on CUDA ("int8_float16" roughly halves VRAM again).
+# "default" keeps the model's saved precision. Use "int8" on CPU (~2-4x faster,
+# small quality cost) and "float16" on CUDA ("int8_float16" roughly halves
+# VRAM again).
 # compute_type = "default"
-# OPENRECALL_FASTER_WHISPER_LANGUAGE — source language code ("ml", "en", "hi",
-#   … 99 of them). EMPTY (the default) detects it.
+# Source language code ("ml", "en", "hi", … 99 of them). EMPTY (the default)
+# detects it.
 #   Detection runs per decode call, so in hop mode it re-runs on every rolling
 #   window and can flip mid-sentence. For code-switched speech set
 #   [asr] mode = "utterance" as well, so the decision is made once per
 #   utterance instead of several times per second.
 # language = ""
-# OPENRECALL_FASTER_WHISPER_TASK — "transcribe" (default) keeps the spoken
-#   language; "translate" emits ENGLISH whatever was spoken. Whisper's
-#   translation target is always English — it is not a general translator.
+# "transcribe" (default) keeps the spoken language; "translate" emits ENGLISH
+# whatever was spoken. Whisper's translation target is always English — it is
+# not a general translator.
 #
 #   "translate" is the setting for a non-English wearer: memory extraction,
 #   embeddings, retrieval and the agent all reason in English, so translating
@@ -65,171 +89,182 @@
 #   transcription and is documented as weak at translation; "large-v3" is the
 #   one to measure against.
 # task = "transcribe"
+# no_speech_threshold = 0.6          # prob above which a hop counts as no speech
+# logprob_threshold = -1.0           # avg logprob below which text is dropped
+# compression_ratio_threshold = 2.4  # gzip-ratio hallucination gate
+# condition_on_previous_text = false # keep off: it causes drift and hallucination
+# hallucination_blocklist_enabled = true  # drop short phantom phrases
+# hallucination_max_words = 4        # blocklist applies to phrases of <= N words
+# Absent = the backend's built-in phrase set; [] = no phrases.
+# hallucination_phrases = ["thank you", "you"]
+# "webrtc" enables an opt-in webrtcvad gate that skips the decode on pure-noise
+# hops (needs the [vad] pip extra). Absent = off.
+# vad_mode = "webrtc"
+# vad_aggressiveness = 3             # 0..3, webrtc mode only
 
-[parakeet]
-# OPENRECALL_PARAKEET_MODEL — parakeet-mlx model id (parakeet backend only).
-# model = "parakeet-mlx-0.6b"
+[asr.parakeet]
+# parakeet-mlx model id (module = "parakeet" only).
+# model = "mlx-community/parakeet-tdt-0.6b-v3"
+# "webrtc" enables an opt-in webrtcvad gate (needs the [vad] pip extra).
+# Absent = off.
+# vad_mode = "webrtc"
+# vad_aggressiveness = 3             # 0..3, webrtc mode only
 
-# ---- Transcription tuning ----
-# The rolling window + hop are CLI flags (--window-ms / --hop-ms), not env
-# vars, so they are NOT set here. window-ms defaults to backend-aware:
-# 5000 for whisper, 2000 for parakeet.
+# ---- Speaker recognition (off by default; "resemblyzer" needs the [speaker] pip extra) ----
+[speaker]
+# "none" (default), "resemblyzer" (real CPU embedder) or "fake" (tests).
+# module = "none"
+# Identification policy; applies to whichever embedder is selected.
+# confirm_threshold = 0.78
+# tentative_threshold = 0.70
+# min_speech_ms = 500
+# cluster_threshold = 0.65
+# corroborate_n = 3
+# corroborate_window_s = 30
+# pending_ttl_s = 60
+# ring_buffer_n = 100
+# outlier_trim_pct = 0.1
+# ema_alpha = 0.05
+# coldstart_window_s = 120
+# confirm_turns = 10
+# name_nudge_turns = 8
+# min_confidence = 0.5
 
-[whisper]
-# OPENRECALL_WHISPER_NO_SPEECH_THRESHOLD — prob above which a hop is "speech".
-# no_speech_threshold = 0.6
-# OPENRECALL_WHISPER_LOGPROB_THRESHOLD — avg logprob below which text is dropped.
-# logprob_threshold = -1.0
-# OPENRECALL_WHISPER_COMPRESSION_RATIO_THRESHOLD — gzip-ratio hallucination gate.
-# compression_ratio_threshold = 2.4
-# OPENRECALL_WHISPER_CONDITION_ON_PREVIOUS_TEXT — keep off (causes drift/hallucination).
-# condition_on_previous_text = false
-# OPENRECALL_WHISPER_HALLUCINATION_BLOCKLIST_ENABLED — drop short phantom phrases.
-# hallucination_blocklist_enabled = false
-# OPENRECALL_WHISPER_HALLUCINATION_MAX_WORDS — blocklist applies to phrases <= N words.
-# hallucination_max_words = 4
-# OPENRECALL_WHISPER_HALLUCINATION_PHRASES — TOML array -> comma-joined string.
-# hallucination_phrases = ["hello", "thank you", "hi"]
-# OPENRECALL_WHISPER_VAD_MODE — "off" (default) or "webrtc" (opt-in webrtcvad gate;
-#   skips the Whisper call on pure-noise hops; needs the [vad] pip extra).
-# vad_mode = "off"
-# OPENRECALL_WHISPER_VAD_AGGRESSIVENESS — 0..3 (webrtc mode only).
-# vad_aggressiveness = 2
+[speaker.none]
+[speaker.resemblyzer]
+[speaker.fake]
 
 # ---- Server-side denoise (spectral gating on decoded PCM) ----
-# Off by default. ON needs the [denoise] pip extra: pip install -e '.[denoise]'
-# Self-calibrates a noise profile from the quietest hops; gates each hop
-# against it before transcription AND speaker embedding.
+# Off by default. "noisereduce" needs the [denoise] pip extra:
+# pip install -e '.[denoise]'. It self-calibrates a noise profile from the
+# quietest hops and gates each hop against it before transcription AND
+# speaker embedding.
 [denoise]
-# OPENRECALL_DENOISE_ENABLED — true to enable server-side noisereduce.
-# enabled = true
+# module = "none"
+
+[denoise.none]
+[denoise.noisereduce]
+
+# ---- Extraction LLM (memory formation) — provider-agnostic, OpenAI-compatible ----
+[llm]
+# module = "openai_compatible"
+
+[llm.openai_compatible]
+# Local (Ollama, mlx_lm.server) or cloud. `model` has no default and is
+# required to start the gateway: e.g. set it to the model name your server serves.
+# base_url = "http://localhost:11434/v1"
+# model = ""
+# api_key = ""
+# temperature = 0.2                  # extraction temperature
+
+# ---- Embeddings (retrieval) ----
+[embed]
+# module = "openai_compatible"
+
+[embed.openai_compatible]
+# Embedding model endpoint. `model` has no default and is required to start
+# the gateway.
+# base_url = "http://localhost:11434/v1"
+# model = ""
+# api_key = ""
+
+# ---- Vision LLM (scene captions) and keyframe selection (video clips) ----
+[vision]
+# "none" (default), "openai_compatible", or "fake" (CI).
+# module = "none"
+# Scene-change MAD threshold (0..1).
+# keyframe_threshold = 0.12
+# keyframe_min_gap = 5               # min frames between keyframes
+# keyframe_cap = 12                  # max keyframes per clip
+# keyframe_thumb_size = 32           # thumbnail px for MAD
+
+[vision.none]
+[vision.fake]
+
+[vision.openai_compatible]
+# VLM endpoint, used when module = "openai_compatible". `model` is required then.
+# base_url = "http://localhost:11434/v1"
+# model = ""
+# api_key = ""
+
+# ---- Reasoning backend ----
+[agent]
+# "planner" (default, pre-Hermes), "hermes" or "hermes_with_fallback". This is
+# the rollback switch: "planner" restores the original behaviour with no code
+# change.
+# module = "planner"
+# Run both and serve the planner's result, logging a diff.
+# Phase 3: not yet read.
+# shadow = false
+
+[agent.planner]
+
+[agent.hermes]
+# Per-call budget for a user request.
+# Phase 3: not yet read.
+# timeout_s = 45.0
+# Budget for an autonomous run.
+# Phase 3: not yet read.
+# proactive_timeout_s = 90.0
+# Refuse instead of returning an unverified answer when the agent never called
+# agent.respond.
+# Phase 3: not yet read.
+# strict_provenance = false
+
+[agent.hermes_with_fallback]
+# Same settings as [agent.hermes].
+# timeout_s = 45.0
+# proactive_timeout_s = 90.0
+# strict_provenance = false
+
+# ---- Speech->command channel (off by default) ----
+[command]
+# true to enable the voice command path.
+# enabled = false
+# Gate commands on a confirmed wearer.
+# require_wearer = true
+# Stage-2 LLM confidence floor.
+# confidence_threshold = 0.8
+# Per-command-type cooldown, seconds.
+# cooldown_s = 3.0
+# Concurrent Stage-2 LLM calls.
+# max_inflight = 1
+# Phrase -> command type. Absent = the built-in set; {} = no phrases.
+# phrases = { "take a photo" = "capture_photo", "stop video" = "stop_video" }
+#
+# Stage-2 confirmation LLM: uncomment both headers below to give command
+# confirmation its own LLM; absent = reuse [llm]. Uncomment both headers
+# together: a bare [command.llm] enables the separate LLM.
+# [command.llm]
+# module = "openai_compatible"
+# [command.llm.openai_compatible]
+# base_url = "http://localhost:11434/v1"
+# model = ""
+# api_key = ""
+# temperature = 0.2
+
+# ---- Guardrails for proactive actions ----
+[guardrails]
+# Auto-act threshold (must be above confidence_confirm).
+# confidence_autonomous = 0.85
+# Confirm-with-user threshold.
+# confidence_confirm = 0.60
+# Proactive plan rate cap.
+# rate_limit_per_min = 20
 
 # ---- Sentence coalescing (per-hop words -> readable sentences) ----
 [sentence]
-# OPENRECALL_SENTENCE_COALESCE — on by default; set false to revert to per-word.
+# On by default; set false to revert to per-word.
 # coalesce = true
-# OPENRECALL_SENTENCE_PAUSE_MS — inter-sentence pause threshold (ms).
+# Inter-sentence pause threshold (ms).
 # pause_ms = 1000
 
 # ---- Proactive listener (background extraction) ----
 [proactive]
-# OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S — LLM call timeout for proactive planning.
-# plan_timeout_s = 8
-
-# ---- Speaker recognition (off by default; needs [speaker] pip extra) ----
-[speaker]
-# OPENRECALL_SPEAKER_ENABLED — true to enable speaker identification.
-# enabled = false
-# OPENRECALL_SPEAKER_EMBED_MODEL — "resemblyzer" (real CPU backend) or a remote id.
-# embed_model = "resemblyzer"
-# OPENRECALL_SPEAKER_EMBED_BASE_URL / OPENRECALL_SPEAKER_EMBED_API_KEY — remote embedder.
-# embed_base_url = ""
-# embed_api_key = ""
-
-[confidence]
-# OPENRECALL_CONFIDENCE_AUTONOMOUS — auto-act threshold (must be > confirm).
-# autonomous = 0.85
-# OPENRECALL_CONFIDENCE_CONFIRM — confirm-with-user threshold.
-# confirm = 0.60
-
-[rate_limit]
-# OPENRECALL_RATE_LIMIT_PER_MIN — proactive plan rate cap.
-# per_min = 20
-
-# ---- Speech->command channel (off by default) ----
-[command]
-# OPENRECALL_COMMAND_DETECTOR_ENABLED — true to enable the voice command path.
-# detector_enabled = false
-# OPENRECALL_COMMAND_REQUIRE_WEARER — gate commands on confirmed-wearer (default true).
-# require_wearer = true
-# OPENRECALL_COMMAND_CONFIDENCE_THRESHOLD — Stage-2 LLM confidence floor.
-# confidence_threshold = 0.6
-# OPENRECALL_COMMAND_COOLDOWN_S — per-command-type cooldown.
-# cooldown_s = 30
-# OPENRECALL_COMMAND_MAX_INFLIGHT — concurrent Stage-2 LLM calls.
-# max_inflight = 2
-# OPENRECALL_COMMAND_LLM_MODEL / _BASE_URL / _API_KEY — Stage-2 LLM endpoint.
-# llm_model = ""
-# llm_base_url = ""
-# llm_api_key = ""
-# OPENRECALL_COMMAND_PHRASES — map of "type:phrase" pairs joined by ';'.
-#   Example: reminder:remind me to;memo:note that I saw
-# phrases = ""
-
-# ---- Extraction LLM (memory formation) — provider-agnostic, OpenAI-compatible ----
-[llm]
-# OPENRECALL_LLM_MODEL / _BASE_URL / _API_KEY — local (Ollama, mlx_lm.server) or cloud.
-# model = ""
-# base_url = ""
-# api_key = ""
-# OPENRECALL_LLM_TEMPERATURE — extraction temperature.
-# temperature = 0.2
-
-# ---- Embeddings (retrieval) ----
-[embed]
-# OPENRECALL_EMBED_MODEL / _BASE_URL / _API_KEY — embedding model endpoint.
-# model = ""
-# base_url = ""
-# api_key = ""
-
-# ---- Vision LLM (scene captions) ----
-[vlm]
-# OPENRECALL_VLM_MODEL / _BASE_URL / _API_KEY — VLM endpoint (or OPENRECALL_VLM_MODEL=dummy for CI).
-# model = ""
-# base_url = ""
-# api_key = ""
-
-# ---- Vision keyframe selection (video clips) ----
-[vision]
-# OPENRECALL_VISION_KEYFRAME_THRESHOLD — scene-change MAD threshold (0..1).
-# keyframe_threshold = 0.12
-# OPENRECALL_VISION_KEYFRAME_MIN_GAP — min frames between keyframes.
-# keyframe_min_gap = 5
-# OPENRECALL_VISION_KEYFRAME_CAP — max keyframes per clip.
-# keyframe_cap = 12
-# OPENRECALL_VISION_KEYFRAME_THUMB_SIZE — thumbnail px for MAD.
-# keyframe_thumb_size = 32
+# LLM call timeout for proactive planning, seconds.
+# plan_timeout_s = 8.0
 
 # ---- Logging ----
 [log]
-# OPENRECALL_LOG_LEVEL — "INFO" (default), "DEBUG", "WARNING".
+# "INFO" (default), "DEBUG", "WARNING", "ERROR" or "CRITICAL".
 # level = "INFO"
-
-# ---- Reasoning backend (Phase 2) ----
-[agent]
-# OPENRECALL_AGENT_BACKEND — "planner" (default, pre-Hermes), "hermes", or
-#   "hermes_with_fallback". This is the rollback switch: "planner" restores the
-#   original behaviour with no code change.
-# backend = "planner"
-# OPENRECALL_AGENT_SHADOW — run both and serve the planner's result, logging a diff.
-# Phase 3: not yet read.
-# shadow = false
-
-[hermes]
-# OPENRECALL_HERMES_TIMEOUT_S — per-call budget for a user request.
-# Phase 3: not yet read.
-# timeout_s = 45
-# OPENRECALL_HERMES_PROACTIVE_TIMEOUT_S — budget for an autonomous run.
-# Phase 3: not yet read.
-# proactive_timeout_s = 90
-# OPENRECALL_HERMES_STRICT_PROVENANCE — refuse instead of returning an
-#   unverified answer when the agent never called agent.respond.
-# Phase 3: not yet read.
-# strict_provenance = false
-
-# ---- Inference location (P1) ----
-[inference]
-# OPENRECALL_INFERENCE_URL — where ASR + speaker embedding run. Unset (default)
-#   runs them in-process, exactly as before. Set to the inference service
-#   (scripts/run_inference.py) when the gateway runs somewhere it cannot reach
-#   the GPU — any container on macOS, since Docker there has no Metal access.
-# url = "http://127.0.0.1:8767"
-# OPENRECALL_INFERENCE_TIMEOUT_S — per-request budget.
-# timeout_s = 30
-
-# ---- Escape hatch ----
-# Top-level keys (not in any [section]) are used verbatim as env-var names, for
-# any value that does not fit the OPENRECALL_{SECTION}_{KEY} shape. Example:
-# OPENRECALL_PARAKEET_MODEL = "tdt-small"
-# OPENRECALL_CONFIG — path to this config file. Defaults to ./config.toml.
-# OPENRECALL_CONFIG = "config.toml"
