@@ -84,8 +84,11 @@ _SPECIAL: dict[str, str] = {
                             '[vision.openai_compatible] model ("dummy" is now module "fake")',
     "OPENRECALL_COMMAND_PHRASES": '[command.phrases] table: "phrase" = "command_type"',
     "OPENRECALL_AGENT_BACKEND": "[agent] module",
-    **{f"OPENRECALL_WHISPER_{f.upper()}": f"[asr.whisper_mlx] / [asr.faster_whisper] {f}"
-       for f in _WHISPER_FILTERS},
+    **{f"OPENRECALL_WHISPER_{f.upper()}": (
+       f"[asr.whisper_mlx] / [asr.faster_whisper] / [asr.parakeet] {f}"
+       if f in ("vad_mode", "vad_aggressiveness")
+       else f"[asr.whisper_mlx] / [asr.faster_whisper] {f}"
+    ) for f in _WHISPER_FILTERS},
 }
 
 #: Never used by the code; dropped with a note.
@@ -226,7 +229,11 @@ def migrate_legacy(flat: Mapping[str, str]) -> tuple[dict, list[str]]:
                 value = raw.strip()
             else:
                 value = raw
-            _set(data, f"asr.{whisper_table}.{field}", value)
+            # For parakeet backend, vad_mode and vad_aggressiveness go to asr.parakeet.*
+            target_table = whisper_table
+            if backend == "parakeet" and field in ("vad_mode", "vad_aggressiveness"):
+                target_table = "parakeet"
+            _set(data, f"asr.{target_table}.{field}", value)
         elif name in _DROPPED:
             notes.append(f"{name} dropped: {_DROPPED[name]}")
     return data, notes

@@ -123,3 +123,25 @@ def test_chat_model_requires_model():
         build_chat_model(AppConfig().llm)
     with pytest.raises(ConfigError, match=r"\[embed.openai_compatible\] model is required"):
         build_text_embedder(AppConfig())
+
+
+def test_command_llm_partial_override_inherits_from_shared_llm():
+    # Regression: [command.llm] setting only model should NOT inherit shared LLM's base_url.
+    # Old behaviour: llm_base_url is None unless explicitly set.
+    c = to_agent_config(cfg({
+        "llm": {"openai_compatible": {"model": "shared", "base_url": "http://remote/v1"}},
+        "command": {"llm": {"openai_compatible": {"model": "small"}}}
+    })).command
+    assert c.llm_model == "small"
+    assert c.llm_base_url is None  # NOT inherited from shared LLM
+
+
+def test_parakeet_preserves_vad_settings():
+    # Regression: parakeet module should preserve VAD settings (vad_mode, vad_aggressiveness).
+    # Old behaviour: OPENRECALL_WHISPER_VAD_* was honoured for parakeet.
+    a = to_agent_config(cfg({
+        "asr": {"module": "parakeet", "parakeet": {"model": "m", "vad_mode": "webrtc", "vad_aggressiveness": 2}}
+    }))
+    assert a.whisper.vad_mode == "webrtc"
+    assert a.whisper.vad_aggressiveness == 2
+    assert a.asr.parakeet_model == "m"

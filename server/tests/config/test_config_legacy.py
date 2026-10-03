@@ -157,3 +157,16 @@ def test_dump_toml_round_trips():
                               "OPENRECALL_COMMAND_PHRASES": "capture_photo:take a photo",
                               "OPENRECALL_WHISPER_HALLUCINATION_PHRASES": "a,b"})
     assert tomllib.loads(dump_toml(data)) == data
+
+
+def test_parakeet_vad_settings_migrate_to_parakeet_module():
+    # Regression: OPENRECALL_WHISPER_VAD_* for parakeet backend should route to asr.parakeet.*
+    # (not asr.whisper_mlx.* or asr.faster_whisper.*)
+    data, _ = migrate_legacy({
+        "OPENRECALL_ASR_BACKEND": "parakeet",
+        "OPENRECALL_WHISPER_VAD_MODE": "webrtc",
+        "OPENRECALL_WHISPER_VAD_AGGRESSIVENESS": "2",
+    })
+    cfg = AppConfig.model_validate(data)
+    assert cfg.asr.parakeet.vad_mode == "webrtc"
+    assert cfg.asr.parakeet.vad_aggressiveness == 2

@@ -73,6 +73,8 @@ class FasterWhisperSettings(WhisperFilters):
 
 class ParakeetSettings(Section):
     model: str = "mlx-community/parakeet-tdt-0.6b-v3"
+    vad_mode: Literal["webrtc"] | None = None
+    vad_aggressiveness: int = 3
 
 
 class AsrSection(SlotSection):

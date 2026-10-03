@@ -39,8 +39,13 @@ def to_agent_config(cfg: AppConfig):
     asr = cfg.asr
     selected = asr.settings()
     with _section("asr"):
-        whisper = (WhisperConfig(**selected.model_dump(include=set(WhisperFilters.model_fields)))
-                   if isinstance(selected, WhisperFilters) else WhisperConfig())
+        if isinstance(selected, WhisperFilters):
+            whisper = WhisperConfig(**selected.model_dump(include=set(WhisperFilters.model_fields)))
+        elif asr.module == "parakeet":
+            # Parakeet: preserve only vad_mode and vad_aggressiveness from parakeet settings
+            whisper = WhisperConfig(vad_mode=asr.parakeet.vad_mode, vad_aggressiveness=asr.parakeet.vad_aggressiveness)
+        else:
+            whisper = WhisperConfig()
         fw = asr.faster_whisper
         asr_cfg = AsrConfig(
             backend=_ASR_BACKEND[asr.module],
@@ -58,6 +63,8 @@ def to_agent_config(cfg: AppConfig):
     cmd = cfg.command
     llm = cmd.llm.settings() if cmd.llm is not None else None
     with _section("command"):
+        # llm_base_url is only set if explicitly configured; otherwise None (fallback to shared LLM)
+        llm_base_url = (llm.base_url if "base_url" in cmd.llm.openai_compatible.model_fields_set else None) if llm else None
         command = CommandDetectorConfig(
             enabled=cmd.enabled,
             require_wearer=cmd.require_wearer,
@@ -65,7 +72,7 @@ def to_agent_config(cfg: AppConfig):
             cooldown_s=cmd.cooldown_s,
             max_inflight=cmd.max_inflight,
             llm_model=(llm.model or None) if llm else None,
-            llm_base_url=llm.base_url if llm else None,
+            llm_base_url=llm_base_url,
             llm_api_key=_secret(llm.api_key) if llm else None,
             phrases=({p.lower(): t for p, t in cmd.phrases.items()}
                      if cmd.phrases is not None else dict(DEFAULT_COMMAND_PHRASES)),
