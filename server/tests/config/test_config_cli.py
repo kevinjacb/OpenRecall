@@ -58,3 +58,29 @@ def test_migrate_config_from_env_round_trips(tmp_path):
     cfg = load_for_cli(parse(["--config", str(p)]), env={})
     assert cfg.asr.faster_whisper.task == "translate"
     assert cfg.llm.openai_compatible.model == "qwen"
+
+
+def test_require_llm_missing_model_exits_2(tmp_path, capsys):
+    p = tmp_path / "c.toml"
+    p.write_text("")
+    with pytest.raises(SystemExit) as e:
+        load_for_cli(parse(["--config", str(p)]), env={}, require=("llm",))
+    assert e.value.code == 2
+    assert "[llm.openai_compatible] model" in capsys.readouterr().err
+
+
+def test_check_config_with_require_fails_on_missing_model(tmp_path, capsys):
+    p = tmp_path / "c.toml"
+    p.write_text("")
+    with pytest.raises(SystemExit) as e:
+        load_for_cli(parse(["--config", str(p), "--check-config"]), env={},
+                     require=("llm", "embed"))
+    assert e.value.code == 2
+    err = capsys.readouterr().err
+    assert "[llm.openai_compatible] model" in err and "[embed.openai_compatible] model" in err
+
+
+def test_no_require_loads_without_models(tmp_path):
+    p = tmp_path / "c.toml"
+    p.write_text("")
+    assert load_for_cli(parse(["--config", str(p)]), env={}, require=()) is not None

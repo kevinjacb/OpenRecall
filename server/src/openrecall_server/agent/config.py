@@ -183,34 +183,34 @@ class WhisperConfig(BaseModel):
     def _validate_bounds(self) -> "WhisperConfig":
         if not (0.0 <= self.no_speech_threshold <= 1.0):
             raise ValueError(
-                f"[asr.whisper_mlx] no_speech_threshold={self.no_speech_threshold} "
+                f"[asr.<whisper module>] no_speech_threshold={self.no_speech_threshold} "
                 f"must be in [0.0, 1.0]"
             )
         if self.logprob_threshold > 0.0:
             # avg_logprob is bounded above by 0; the threshold is a
             # "minimum acceptable" so it must be <= 0.
             raise ValueError(
-                f"[asr.whisper_mlx] logprob_threshold={self.logprob_threshold} "
+                f"[asr.<whisper module>] logprob_threshold={self.logprob_threshold} "
                 f"must be <= 0.0"
             )
         if self.compression_ratio_threshold <= 0.0:
             raise ValueError(
-                f"[asr.whisper_mlx] compression_ratio_threshold="
+                f"[asr.<whisper module>] compression_ratio_threshold="
                 f"{self.compression_ratio_threshold} must be > 0.0"
             )
         if self.hallucination_max_words < 1:
             raise ValueError(
-                f"[asr.whisper_mlx] hallucination_max_words="
+                f"[asr.<whisper module>] hallucination_max_words="
                 f"{self.hallucination_max_words} must be >= 1"
             )
         if self.vad_mode is not None and self.vad_mode not in _VAD_MODES:
             raise ValueError(
-                f"[asr.whisper_mlx] vad_mode={self.vad_mode!r} must be one of "
+                f"[asr.<whisper module>] vad_mode={self.vad_mode!r} must be one of "
                 f"{list(_VAD_MODES)} or unset"
             )
         if not (0 <= self.vad_aggressiveness <= 3):
             raise ValueError(
-                f"[asr.whisper_mlx] vad_aggressiveness={self.vad_aggressiveness} "
+                f"[asr.<whisper module>] vad_aggressiveness={self.vad_aggressiveness} "
                 f"must be in [0, 3]"
             )
         return self

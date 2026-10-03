@@ -228,3 +228,21 @@ def test_capabilities_exception_reported():
     msg = str(e.value)
     assert "capabilities failed" in msg
     assert "capabilities broken" in msg
+
+
+def test_failed_warmup_still_closes_the_module():
+    closed = []
+
+    class BadWarm:
+        def warmup(self):
+            raise RuntimeError("warmup failed")
+
+        def close(self):
+            closed.append(True)
+
+    spec = ModuleSpec(slot="talk", name="bad", settings=EchoSettings,
+                      build=lambda s, ctx: BadWarm())
+    planned = plan_modules(registry(spec), [Selection("talk", "bad", {})])
+    with pytest.raises(RuntimeError, match="warmup failed"):
+        build_modules(planned, Path("."))
+    assert closed == [True]

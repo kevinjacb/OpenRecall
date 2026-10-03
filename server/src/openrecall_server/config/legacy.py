@@ -8,6 +8,7 @@ new location of each key, and converting either into the new layout
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Mapping
 
 from .errors import ConfigError
@@ -73,6 +74,13 @@ _RENAMES: dict[str, str] = {
     "OPENRECALL_LOG_LEVEL": "log.level",
     **{f"OPENRECALL_SPEAKER_{f.upper()}": f"speaker.{f}" for f in _SPEAKER_POLICY},
 }
+
+#: Renamed values that are lower-case enums or free text compared case-insensitively.
+_NORMALIZED = frozenset({
+    "OPENRECALL_FASTER_WHISPER_LANGUAGE", "OPENRECALL_FASTER_WHISPER_DEVICE",
+    "OPENRECALL_FASTER_WHISPER_COMPUTE_TYPE", "OPENRECALL_FASTER_WHISPER_TASK",
+    "OPENRECALL_ASR_MODE",
+})
 
 #: Names whose value needs converting; handled in migrate_legacy().
 _SPECIAL: dict[str, str] = {
@@ -175,8 +183,19 @@ def _set(data: dict, dotted: str, value: Any) -> None:
     node[last] = value
 
 
+_TRUE = ("1", "true", "yes", "on")
+_FALSE = ("0", "false", "no", "off")
+
+
 def _truthy(raw: str) -> bool:
-    return raw.strip().lower() in ("1", "true", "yes", "on")
+    value = raw.strip().lower()
+    if value in _TRUE:
+        return True
+    if value in _FALSE:
+        return False
+    raise ConfigError(
+        f"OPENRECALL_SPEAKER_ENABLED={raw!r} is not a boolean "
+        f"(use one of: {', '.join(_TRUE + _FALSE)})")
 
 
 def migrate_legacy(flat: Mapping[str, str]) -> tuple[dict, list[str]]:
@@ -189,8 +208,10 @@ def migrate_legacy(flat: Mapping[str, str]) -> tuple[dict, list[str]]:
     for name, raw in flat.items():
         if name in _RENAMES:
             value: Any = raw
-            if name == "OPENRECALL_FASTER_WHISPER_LANGUAGE":
+            if name in _NORMALIZED:
                 value = raw.strip().lower()
+            elif name == "OPENRECALL_INFERENCE_URL":
+                value = raw.strip()
             _set(data, _RENAMES[name], value)
         elif name == "OPENRECALL_ASR_BACKEND":
             if backend:
@@ -249,6 +270,13 @@ def _toml_value(value: Any) -> str:
     return json.dumps(str(value))  # a JSON string literal is a valid TOML basic string
 
 
+_BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _key(key: str) -> str:
+    return key if _BARE_KEY.match(key) else json.dumps(key)
+
+
 def dump_toml(data: Mapping[str, Any]) -> str:
     """Minimal TOML writer for migrate_config.py (scalars, lists, nested tables)."""
     lines: list[str] = []
@@ -259,9 +287,9 @@ def dump_toml(data: Mapping[str, Any]) -> str:
         if prefix and (scalars or not tables):
             lines.append(f"\n[{prefix}]")
         for key, value in scalars.items():
-            lines.append(f"{json.dumps(key) if ' ' in key else key} = {_toml_value(value)}")
+            lines.append(f"{_key(key)} = {_toml_value(value)}")
         for key, sub in tables.items():
-            name = json.dumps(key) if " " in key else key
+            name = _key(key)
             emit(sub, f"{prefix}.{name}" if prefix else name)
 
     emit(data, "")

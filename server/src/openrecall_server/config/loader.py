@@ -90,13 +90,24 @@ def _leaf_keys(data: Mapping[str, Any], prefix: str = "") -> Iterator[str]:
             yield dotted
 
 
+_SECRET_WORDS = ("key", "token", "secret", "password")
+
+
+def _may_echo(err: Mapping[str, Any]) -> bool:
+    """Never print a value that may be a credential: unknown keys (a typo'd
+    `apikey` holds the secret) and anything under a secret-looking key."""
+    if err["type"] in ("missing", "extra_forbidden"):
+        return False
+    return not any(w in str(p).lower() for p in err["loc"] for w in _SECRET_WORDS)
+
+
 def _format(e: ValidationError, sources: Mapping[str, str], path: Path | None) -> str:
     lines = [f"invalid configuration{f' in {path}' if path else ''}:"]
     for err in e.errors():
         key = ".".join(str(p) for p in err["loc"])
         origin = sources.get(key)
         where = f" (from {origin})" if origin else ""
-        shown = "" if err["type"] == "missing" else f" = {err.get('input')!r}"
+        shown = f" = {err.get('input')!r}" if _may_echo(err) else ""
         lines.append(f"  {key}{shown}{where}: {err['msg']}")
     return "\n".join(lines)
 

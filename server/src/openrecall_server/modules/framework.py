@@ -110,7 +110,6 @@ def plan_modules(registry: Registry, selections: list[Selection]) -> list[Planne
     problems: list[str] = []
     planned: dict[str, PlannedModule] = {}
     for sel in selections:
-        # SMALL 4: detect duplicate selections for same slot
         if sel.slot in planned:
             problems.append(f'[{sel.slot}] selected more than once')
             continue
@@ -128,7 +127,6 @@ def plan_modules(registry: Registry, selections: list[Selection]) -> list[Planne
             continue
         missing = _missing(spec.requires)
         if missing:
-            # SMALL 3: if extra is None, say "missing packages" not pip line
             if spec.extra is None:
                 problems.append(
                     f'[{sel.slot}] module = "{sel.module}" needs missing Python packages: '
@@ -138,7 +136,6 @@ def plan_modules(registry: Registry, selections: list[Selection]) -> list[Planne
                     f'[{sel.slot}] module = "{sel.module}" needs {", ".join(missing)}: '
                     f"pip install -e '.[{spec.extra}]'")
             continue
-        # SMALL 5: catch exception from capabilities
         try:
             capabilities = spec.capabilities(settings)
         except Exception as e:
@@ -223,10 +220,10 @@ def build_modules(planned: list[PlannedModule], data_dir: Path) -> BuiltModules:
                 obj = AffineProxy(executor.run(spec.build, p.settings, ctx), executor)
             else:
                 obj = spec.build(p.settings, ctx)
+            built._objects[spec.slot] = obj  # registered first: a failing warmup() still gets close()
             warmup = getattr(obj, "warmup", None)
             if callable(warmup):
                 warmup()
-            built._objects[spec.slot] = obj
     except BaseException:
         built.close()
         raise

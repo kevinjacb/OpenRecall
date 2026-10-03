@@ -32,7 +32,7 @@ def main() -> None:
     ap.add_argument("--blobs-dir", default="data/blobs")
     add_config_arguments(ap)
     args = ap.parse_args()
-    cfg = load_for_cli(args)
+    cfg = load_for_cli(args, require=("vision",))
 
     vision = build_vision_model(cfg)
     if vision is None:

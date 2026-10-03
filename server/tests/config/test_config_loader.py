@@ -130,3 +130,16 @@ def test_malformed_toml_is_an_error(tmp_path):
 def test_unrelated_env_vars_are_ignored():
     loaded = build_config({}, {"PATH": "/bin", "OPENRECALL_DB": "/data/events.db"})
     assert loaded.config.asr.module == "whisper_mlx"
+
+
+def test_unknown_key_value_is_not_echoed():
+    with pytest.raises(ConfigError) as e:
+        build_config({"llm": {"openai_compatible": {"apikey": "sk-SECRET"}}}, {})
+    assert "sk-SECRET" not in str(e.value)
+    assert "apikey" in str(e.value)
+
+
+def test_invalid_value_under_secret_key_is_not_echoed():
+    with pytest.raises(ConfigError) as e:
+        build_config({"llm": {"openai_compatible": {"api_key": 12345}}}, {})
+    assert "12345" not in str(e.value)

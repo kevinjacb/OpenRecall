@@ -72,7 +72,7 @@ def main() -> None:
                          "recorded cursor version mismatches the current extractor")
     add_config_arguments(ap)
     args = ap.parse_args()
-    cfg = load_for_cli(args)
+    cfg = load_for_cli(args, require=("llm", "embed"))
 
     embedder = build_text_embedder(cfg)
     chat = build_chat_model(cfg.llm)

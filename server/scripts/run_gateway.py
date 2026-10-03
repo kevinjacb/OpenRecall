@@ -161,7 +161,7 @@ def main() -> None:
     from openrecall_server.config.cli import add_config_arguments, load_for_cli
     add_config_arguments(ap)
     args = ap.parse_args()
-    cfg = load_for_cli(args)
+    cfg = load_for_cli(args, require=("llm", "embed", "vision"))
 
     # Bring-up observability: INFO shows the full relay + memory + proactive
     # flow (connection, hello, transcripts, event append, extraction enqueue,

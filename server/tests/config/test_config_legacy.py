@@ -170,3 +170,36 @@ def test_parakeet_vad_settings_migrate_to_parakeet_module():
     cfg = AppConfig.model_validate(data)
     assert cfg.asr.parakeet.vad_mode == "webrtc"
     assert cfg.asr.parakeet.vad_aggressiveness == 2
+
+
+def test_dump_toml_quotes_awkward_keys_round_trip():
+    import tomllib
+
+    from openrecall_server.config.legacy import dump_toml
+
+    phrases = {"don't": "x", "ok.google": "y", "cheese!": "z"}
+    text = dump_toml({"command": {"phrases": phrases}})
+    assert tomllib.loads(text) == {"command": {"phrases": phrases}}
+
+
+def test_migrate_normalizes_case_of_enum_values():
+    from openrecall_server.config import AppConfig
+    from openrecall_server.config.legacy import migrate_legacy
+
+    data, _ = migrate_legacy({"OPENRECALL_FASTER_WHISPER_DEVICE": "CUDA",
+                              "OPENRECALL_FASTER_WHISPER_TASK": "Translate",
+                              "OPENRECALL_ASR_MODE": "Utterance",
+                              "OPENRECALL_INFERENCE_URL": " http://h:1 "})
+    cfg = AppConfig.model_validate(data)
+    assert cfg.asr.faster_whisper.device == "cuda"
+    assert cfg.asr.faster_whisper.task == "translate"
+    assert cfg.asr.mode == "utterance"
+    assert cfg.asr.url == "http://h:1"
+
+
+def test_migrate_rejects_non_boolean_speaker_enabled():
+    from openrecall_server.config import ConfigError
+    from openrecall_server.config.legacy import migrate_legacy
+
+    with pytest.raises(ConfigError, match="OPENRECALL_SPEAKER_ENABLED"):
+        migrate_legacy({"OPENRECALL_SPEAKER_ENABLED": "maybe"})

@@ -37,10 +37,11 @@ def main() -> None:
         with Path(args.from_file).open("rb") as f:
             flat = flatten_old_file(tomllib.load(f))
     data, notes = migrate_legacy(flat)
-    AppConfig.model_validate(data)  # never print a config that will not load
+    text = dump_toml(data)
+    AppConfig.model_validate(tomllib.loads(text))  # never print text that will not load
     for note in notes:
         print(f"note: {note}", file=sys.stderr)
-    sys.stdout.write(dump_toml(data))
+    sys.stdout.write(text)
 
 
 if __name__ == "__main__":

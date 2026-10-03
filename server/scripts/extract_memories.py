@@ -50,7 +50,7 @@ def main() -> None:
     ap.add_argument("--index-db", default="data/memory_index.db")
     add_config_arguments(ap)
     args = ap.parse_args()
-    cfg = load_for_cli(args)
+    cfg = load_for_cli(args, require=("llm", "embed"))
 
     chat = build_chat_model(cfg.llm)
     embedder = build_text_embedder(cfg)

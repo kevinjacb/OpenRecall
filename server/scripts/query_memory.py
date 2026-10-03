@@ -30,7 +30,7 @@ def main() -> None:
     ap.add_argument("--index-db", default="data/index.db")
     add_config_arguments(ap)
     args = ap.parse_args()
-    cfg = load_for_cli(args)
+    cfg = load_for_cli(args, require=("embed",))
 
     embedder = build_text_embedder(cfg)
     atoms = SqliteAtomStore(args.atoms_db)
