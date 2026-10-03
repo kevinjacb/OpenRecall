@@ -199,6 +199,9 @@ def test_every_env_var_the_source_reads_is_documented_in_the_example():
 
     read_by_source = set()
     for path in (root / "src").rglob("*.py"):
+        # Skip legacy.py: it lists refused names, not names the code reads (Task 8 deletes it)
+        if path.name == "legacy.py":
+            continue
         read_by_source |= set(
             re.findall(r'"(OPENRECALL_[A-Z0-9_]+)"', path.read_text()))
 
