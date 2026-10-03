@@ -66,14 +66,14 @@ def test_whisper_defaults_match_mlx():
 
 
 def test_whisper_no_speech_out_of_range_raises():
-    with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] no_speech_threshold"):
+    with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] no_speech_threshold"):
         WhisperConfig(no_speech_threshold=1.5)
-    with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] no_speech_threshold"):
+    with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] no_speech_threshold"):
         WhisperConfig(no_speech_threshold=-0.1)
 
 
 def test_whisper_logprob_above_zero_raises():
-    with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] logprob_threshold"):
+    with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] logprob_threshold"):
         WhisperConfig(logprob_threshold=0.1)
 
 
@@ -135,23 +135,23 @@ def test_whisper_anti_hallucination_defaults():
 
 
 def test_whisper_compression_ratio_threshold_invalid_raises():
-    with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] compression_ratio_threshold"):
+    with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] compression_ratio_threshold"):
         WhisperConfig(compression_ratio_threshold=0.0)
 
 
 def test_whisper_hallucination_max_words_invalid_raises():
-    with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] hallucination_max_words"):
+    with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] hallucination_max_words"):
         WhisperConfig(hallucination_max_words=0)
 
 
 def test_whisper_vad_mode_invalid_raises():
-    with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] vad_mode"):
+    with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] vad_mode"):
         WhisperConfig(vad_mode="spectral")
 
 
 def test_whisper_vad_aggressiveness_out_of_range_raises():
     for bad in ("-1", "4", "9"):
-        with pytest.raises(ValueError, match=r"\[asr.whisper_mlx\] vad_aggressiveness"):
+        with pytest.raises(ValueError, match=r"\[asr.<whisper module>\] vad_aggressiveness"):
             WhisperConfig(vad_aggressiveness=int(bad))
 
 

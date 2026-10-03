@@ -32,6 +32,14 @@ def _schema_keys(model: type[BaseModel], prefix: str = "") -> set[str]:
     return keys
 
 
+def _parses(line: str) -> bool:
+    try:
+        tomllib.loads(line.lstrip("#").strip())
+        return True
+    except tomllib.TOMLDecodeError:
+        return False
+
+
 def _documented_keys() -> set[str]:
     keys, table = set(), None
     for line in EXAMPLE.read_text().splitlines():
@@ -40,7 +48,7 @@ def _documented_keys() -> set[str]:
             table = header.group(1)
             continue
         key = re.match(r"^#?\s*([a-z_0-9]+)\s*=", line)
-        if key and table:
+        if key and table and _parses(line):
             keys.add(f"{table}.{key.group(1)}")
     return keys
 

@@ -12,7 +12,8 @@
 # [<slot>.<module>] table below it. Tables for modules you are not using are
 # ignored (but still type-checked).
 #
-# Everything commented out is the built-in default. Uncomment to change.
+# Commented values are the built-in defaults, except where a comment says
+# 'Absent = …'. Uncomment to change.
 
 # ---- ASR (which transcription engine) ----
 [asr]
@@ -24,8 +25,8 @@
 # module = "whisper_mlx"
 # "auto" (default), "utterance" or "hop". "auto" resolves per module:
 # utterance for parakeet, hop for the Whisper modules. Note that with the
-# default module this resolves to "hop". Set module = "parakeet" (or
-# mode = "utterance") to get one ASR call per detected utterance.
+# default module this resolves to "hop". Choose the parakeet module, or set
+# the utterance mode, to get one ASR call per detected utterance.
 # mode = "auto"
 # Set to run transcription (and speaker embedding) on the inference host
 # instead of in-process: the URL of scripts/run_inference.py. Start that with

@@ -35,8 +35,8 @@ Command channel settings (config.toml, all optional — off by default):
         (default: off). When off, spoken commands never fire.
   [command] require_wearer     true (default) restricts voice commands to the
         confirmed wearer; false allows any identified speaker.
-  [command] phrases            phrase→type overrides, e.g.
-        "take a photo=capture_photo,cheese=capture_photo". Unset = DEFAULT_COMMAND_PHRASES.
+  [command.phrases]            phrase→type table, e.g.
+        "take a photo" = "capture_photo". Unset = DEFAULT_COMMAND_PHRASES.
   [command] confidence_threshold  Stage 2 LLM confidence floor (default 0.8).
   [command] cooldown_s         per-command-type cooldown seconds (default 3).
   [command] max_inflight       concurrent Stage 2 calls per session (default 1).
