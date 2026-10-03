@@ -9,13 +9,11 @@ snapshots get ``occurred_at = upload time`` and ``session_id = None``.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import os
 
 from aiohttp import web
 
 from openrecall_server.media.blob import sha256_hex, sniff_media_type
 from openrecall_server.vision.clip import split_mjpeg, select_keyframes
-from openrecall_server.vision.config import VisionConfig
 
 
 def _error(code: str, message: str, status: int) -> web.Response:
@@ -136,7 +134,7 @@ async def post_video(request: web.Request) -> web.Response:
     except ValueError:
         return _error("bad_request", "body is not an MJPEG stream", 400)
 
-    cfg = VisionConfig.from_env(os.environ)
+    cfg = request.app["sense_vision_config"]
     try:
         keyframes = select_keyframes(
             frames, threshold=cfg.keyframe_threshold, min_gap=cfg.keyframe_min_gap,

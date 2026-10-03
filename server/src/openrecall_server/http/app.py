@@ -55,6 +55,7 @@ def build_app(
     reminders=None,
     blob_store=None,
     vision=None,
+    vision_config=None,
     session_timeline=None,
 ):
     """Build the OpenRecall HTTP control API.
@@ -107,6 +108,8 @@ def build_app(
     app["sense_reminders"] = reminders
     app["sense_blob_store"] = blob_store
     app["sense_vision"] = vision
+    from openrecall_server.vision.config import VisionConfig
+    app["sense_vision_config"] = vision_config if vision_config is not None else VisionConfig()
     app["sense_session_timeline"] = session_timeline
 
     from openrecall_server.http.routes.provisioning import add_routes as add_provisioning

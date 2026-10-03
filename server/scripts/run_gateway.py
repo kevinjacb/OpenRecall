@@ -7,9 +7,9 @@ the heavy extras installed on the Mac:
 
     pip install -e '.[mlx,opus]'   # also: brew install opus
     python scripts/run_gateway.py --port 8765
-    # Parakeet backend (low-latency live transcription): OPENRECALL_ASR_BACKEND=parakeet
+    # Parakeet backend (low-latency live transcription): [asr] module = "parakeet"
     #   pip install -e '.[parakeet]'  (parakeet-mlx>=0.5)
-    # OPENRECALL_ASR_MODE=auto|utterance|hop — transcription scheduling.
+    # [asr] mode = auto|utterance|hop — transcription scheduling.
     #   auto (default): utterance for parakeet (one ASR call per utterance,
     #   emitted ~1s after the wearer pauses; no overlapping re-transcription),
     #   hop for whisper (the rolling-window streaming path).
@@ -29,25 +29,25 @@ Protocol (one WS connection == one session):
   * binary frame: a §C.6 audio packet
   * server replies (text JSON): ack / request_chunks / transcript
 
-Environment variables (command channel, all optional — off by default):
+Command channel settings (config.toml, all optional — off by default):
 
-  OPENRECALL_COMMAND_DETECTOR_ENABLED   set "true" to enable the speech→command
-        channel (default: off). When off, spoken commands never fire.
-  OPENRECALL_COMMAND_REQUIRE_WEARER     "true" (default) restricts voice commands to
-        the confirmed wearer; "false" allows any identified speaker.
-  OPENRECALL_COMMAND_PHRASES            comma list of phrase→type overrides, e.g.
+  [command] enabled            true to enable the speech→command channel
+        (default: off). When off, spoken commands never fire.
+  [command] require_wearer     true (default) restricts voice commands to the
+        confirmed wearer; false allows any identified speaker.
+  [command] phrases            phrase→type overrides, e.g.
         "take a photo=capture_photo,cheese=capture_photo". Unset = DEFAULT_COMMAND_PHRASES.
-  OPENRECALL_COMMAND_CONFIDENCE_THRESHOLD  Stage 2 LLM confidence floor (default 0.8).
-  OPENRECALL_COMMAND_COOLDOWN_S         per-command-type cooldown seconds (default 3).
-  OPENRECALL_COMMAND_MAX_INFLIGHT       concurrent Stage 2 calls per session (default 1).
-  OPENRECALL_COMMAND_LLM_MODEL          dedicated Stage 2 model; unset reuses the
+  [command] confidence_threshold  Stage 2 LLM confidence floor (default 0.8).
+  [command] cooldown_s         per-command-type cooldown seconds (default 3).
+  [command] max_inflight       concurrent Stage 2 calls per session (default 1).
+  [command.llm.openai_compatible] model     dedicated Stage 2 model; unset reuses the
         extractor's shared chat model.
-  OPENRECALL_COMMAND_LLM_BASE_URL       Stage 2 base URL; unset reuses shared.
-  OPENRECALL_COMMAND_LLM_API_KEY        Stage 2 API key; unset reuses shared.
+  [command.llm.openai_compatible] base_url  Stage 2 base URL; unset reuses shared.
+  [command.llm.openai_compatible] api_key   Stage 2 API key; unset reuses shared.
 
 The channel is two-stage (keyword pre-filter → scoped LLM confirmation) and dispatches
 through the rule-based command path (no Planner, no retrieval). It is gated on the
-confirmed wearer by default; requires OPENRECALL_SPEAKER_ENABLED for speaker assignment.
+confirmed wearer by default; requires [speaker] module != "none" for speaker assignment.
 """
 
 from __future__ import annotations
@@ -74,7 +74,6 @@ from openrecall_server.media.audio import AudioStore
 from openrecall_server.media.retention import RetentionSweeper
 from openrecall_server.memory.atom import MemoryAtom  # noqa: F401  (used in stage wiring)
 from openrecall_server.memory.backfill import backfill_index_occurred_at, backfill_occurred_at
-from openrecall_server.memory.embeddings import OpenAICompatibleEmbedder
 from openrecall_server.memory.extract import LLMExtractor
 from openrecall_server.memory.llm import OpenAICompatibleChatModel
 from openrecall_server.memory.extraction_worker import (
@@ -143,7 +142,6 @@ def main() -> None:
                          "spec §6), 1000 for whisper (a large-v3-turbo call on a 5s "
                          "window cannot sustain 4 calls/s — a 240ms hop overloads the "
                          "ASR worker and forces packet drops).")
-    ap.add_argument("--model", default=None, help="override the MLX-whisper model repo")
     ap.add_argument("--db", default="data/events.db", help="durable capture-event store path")
     ap.add_argument("--key-file", default="data/server_ed25519.key",
                     help="server command-signing key (created on first run)")
@@ -160,41 +158,22 @@ def main() -> None:
              "served — the bind port is the wrong answer. Pass 443 there, or 0 "
              "to omit the field entirely, which makes the phone fall back to "
              "the port already in its HTTP URL. Default: the bind port.")
-    ap.add_argument(
-        "--config", default="config.toml",
-        help="TOML config file for OPENRECALL_* runtime knobs (asr backend, "
-             "denoise, whisper params, command detector, llm/vlm, etc.) — a "
-             "persistent alternative to exporting env vars each launch. Keys "
-             "flatten to OPENRECALL_{SECTION}_{KEY}; real env vars still win "
-             "(setdefault). A missing file is a no-op. Copy config.example.toml "
-             "to config.toml to get started.",
-    )
+    from openrecall_server.config.cli import add_config_arguments, load_for_cli
+    add_config_arguments(ap)
     args = ap.parse_args()
-
-    # Apply the config file BEFORE any OPENRECALL_* read (LOG_LEVEL below, the
-    # sentence-coalesce / denoise reads later, and load_agent_config all read
-    # os.environ). setdefault means an explicit env var or CLI override still
-    # wins; the file only fills gaps. A missing file is a silent no-op.
-    from openrecall_server.config_file import apply_config_file
-    _cfg_applied = apply_config_file(args.config)
+    cfg = load_for_cli(args)
 
     # Bring-up observability: INFO shows the full relay + memory + proactive
     # flow (connection, hello, transcripts, event append, extraction enqueue,
     # windowing, LLM calls, cursor advance, proactive triggers). DEBUG adds
-    # per-frame / per-event detail. Override with OPENRECALL_LOG_LEVEL (e.g.
-    # OPENRECALL_LOG_LEVEL=WARNING to quiet it once stable, =DEBUG for everything).
+    # per-frame / per-event detail. Set [log] level in config.toml (e.g.
+    # WARNING to quiet it once stable, DEBUG for everything).
     # Format includes time + logger name so the source is obvious.
-    _log_level = __import__("os").environ.get("OPENRECALL_LOG_LEVEL", "INFO").upper()
     logging.basicConfig(
-        level=getattr(logging, _log_level, logging.INFO),
+        level=getattr(logging, cfg.log.level),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
-    if _cfg_applied:
-        logging.getLogger(__name__).info(
-            "config: %d key(s) from %s (env var wins on conflict)",
-            len(_cfg_applied), args.config,
-        )
 
     # Validates that the sibling databases can actually be derived from this
     # path. A basename without "events.db" used to make every derivation a
@@ -260,26 +239,18 @@ def main() -> None:
     blob_store = FilesystemBlobStore(Path(args.db).parent / "blobs")
     from openrecall_server.sessions.timeline import SessionTimelineIndex
     session_timeline = SessionTimelineIndex()
-    # Vision pipeline is None when no VLM is configured (the upload route 503s);
-    # DummyVisionModel for tests/CI; else the OpenAI-compatible VLM from env.
+    # Vision pipeline is None when [vision] module = "none" (the upload route 503s).
     vision_pipeline = None
-    vlm_model = __import__("os").environ.get("OPENRECALL_VLM_MODEL")
-    if vlm_model:
-        from openrecall_server.vision.model import (
-            DummyVisionModel, OpenAICompatibleVisionModel,
-        )
+    from openrecall_server.config.bridge import build_vision_model
+    vision_model = build_vision_model(cfg)
+    if vision_model is not None:
         from openrecall_server.vision.pipeline import VisionPipeline
-        if vlm_model == "dummy":
-            vision_model = DummyVisionModel()
-        else:
-            vision_model = OpenAICompatibleVisionModel.from_env(__import__("os").environ)
         vision_pipeline = VisionPipeline(
             blob_store, vision_model, atom_store, clock=SystemClock())
-        logging.info("vision pipeline enabled (model=%s)", vlm_model)
+        logging.info("vision pipeline enabled (module=%s)", cfg.vision.module)
     else:
         logging.warning(
-            "OPENRECALL_VLM_MODEL unset — vision disabled "
-            "(POST /media/snapshots will 503)")
+            '[vision] module = "none" — vision disabled (POST /media/snapshots will 503)')
     # P1 instruction processor: reminders side table + recent-transcript
     # provider. The reminder store is a separate DB file (twin to atoms.db);
     # the recent-transcript provider reads the event store the gateway
@@ -301,22 +272,21 @@ def main() -> None:
     # Idempotent and best-effort; a failure here must never block boot.
     backfill_index_occurred_at(atom_store, memory_index)
     # Speaker recognition: a Sqlite registry + an identifier wired into the
-    # pipeline only when OPENRECALL_SPEAKER_ENABLED=true. Off by default — when
+    # pipeline only when [speaker] module != "none". Off by default — when
     # disabled, build_speaker_identifier returns None and the pipeline wires
     # no identifier, so zero embed calls run and every Transcript carries
     # speaker=None.
-    from openrecall_server.agent.config import load_agent_config
     from openrecall_server.gateway.adapter import build_speaker_identifier
-    from openrecall_server.ingest.speaker_config import load_speaker_config
     from openrecall_server.memory.speaker_registry import SqliteSpeakerRegistry
 
-    # Read OPENRECALL_CONFIDENCE_AUTONOMOUS / OPENRECALL_CONFIDENCE_CONFIRM /
-    # OPENRECALL_RATE_LIMIT_PER_MIN (and the rest of the policy) from the
-    # process environment. Defaults match the spec; a bad value aborts startup
-    # with a clear error. Loaded here rather than further down because the
-    # speaker embedder below needs `.inference` to know where to run.
-    agent_config = load_agent_config(__import__("os").environ)
-    speaker_cfg = load_speaker_config(__import__("os").environ)
+    # Policy comes from config.toml ([guardrails], [asr], [command], [agent]).
+    # Loaded here rather than further down because the speaker embedder below
+    # needs `.inference` to know where to run.
+    from openrecall_server.config.bridge import (
+        to_agent_config, to_speaker_config, to_vision_config,
+    )
+    agent_config = to_agent_config(cfg)
+    speaker_cfg = to_speaker_config(cfg)
     speaker_registry = SqliteSpeakerRegistry(
         sibling_db(args.db, "speakers.db"), speaker_cfg,
     )
@@ -334,8 +304,9 @@ def main() -> None:
             speaker_identifier.warmup_embedder()
         except Exception:
             logging.exception("speaker_warmup_failed")
-    embedder = OpenAICompatibleEmbedder.from_env(__import__("os").environ)
-    llm_chat = OpenAICompatibleChatModel.from_env(__import__("os").environ)
+    from openrecall_server.config.bridge import build_chat_model, build_text_embedder
+    embedder = build_text_embedder(cfg)
+    llm_chat = build_chat_model(cfg.llm)
     extractor = LLMExtractor(llm_chat)
     # EXTRACTOR_VERSION: identity of the extraction algorithm + prompt. The
     # worker stamps the per-session cursor with this; bumping it invalidates
@@ -398,7 +369,6 @@ def main() -> None:
     capability_provider = ReportedCapabilityProvider(
         vision_enabled=lambda: settings_store.get().capture.vision_enabled,
     )
-    from openrecall_server.agent.config import load_agent_config
     from openrecall_server.agent.context import ContextBuilder
     from openrecall_server.agent.guardrails import ConfidenceGateGuardrails
     from openrecall_server.agent.guardrails_command import StrictCommandGuardrails
@@ -493,7 +463,7 @@ def main() -> None:
     # and passing `planner` here — that would route proactive traffic to
     # an out-of-process agent the moment Phase 3 lands a transport, which
     # is exactly what §5.5 forbids.
-    from openrecall_server.agent.proactive import ProactiveTriggerEngine, plan_timeout_from_env
+    from openrecall_server.agent.proactive import ProactiveTriggerEngine
 
     class _PlaceholderWsSender:
         """No-op ws_sender. Replaced on every WebSocket connect. If a
@@ -513,7 +483,7 @@ def main() -> None:
         clock=SystemClock(),
         metrics=metrics,
         ids=UuidIdGenerator(),
-        plan_timeout_s=plan_timeout_from_env(__import__("os").environ),
+        plan_timeout_s=cfg.proactive.plan_timeout_s,
     )
 
     # Convergence loop for device-level settings (spec §4.2). Shares the
@@ -530,35 +500,24 @@ def main() -> None:
     token = load_or_create_token(args.token_file)
     # Thread the whisper noise-filter thresholds into the streaming
     # transcriber backend.
-    import os as _os
     # Sentence coalescing: group per-hop word Segments into readable
     # sentences. ON by default (the low-latency hop emits ~1 word/hop, which
     # would otherwise be one word per Transcript line / one event per word).
-    # Set OPENRECALL_SENTENCE_COALESCE=0 to revert to per-word emission
-    # (for real-hardware debugging), and OPENRECALL_SENTENCE_PAUSE_MS to tune
+    # Set [sentence] coalesce = false to revert to per-word emission
+    # (for real-hardware debugging), and [sentence] pause_ms to tune
     # the inter-sentence pause threshold (default 1000 ms; 400 ms fired inside
     # a natural thinking pause and split mid-thought utterances).
-    _sentence_coalesce = _os.environ.get("OPENRECALL_SENTENCE_COALESCE", "1") != "0"
-    try:
-        _sentence_pause_ms = int(_os.environ.get("OPENRECALL_SENTENCE_PAUSE_MS", "1000"))
-    except ValueError:
-        raise SystemExit(
-            "OPENRECALL_SENTENCE_PAUSE_MS must be an integer number of milliseconds"
-        )
-    if _sentence_pause_ms <= 0:
-        raise SystemExit("OPENRECALL_SENTENCE_PAUSE_MS must be > 0")
+    _sentence_coalesce = cfg.sentence.coalesce
+    _sentence_pause_ms = cfg.sentence.pause_ms
     # Server-side denoise: spectral gating on the decoded PCM before it reaches
     # the transcriber and the speaker embedder. Off by default (NoopDenoiser,
-    # zero cost / zero behavior change); set OPENRECALL_DENOISE_ENABLED=1 to
+    # zero cost / zero behavior change); set [denoise] module = "noisereduce" to
     # wire NoisereduceDenoiser, which self-calibrates a noise profile from the
     # quietest hops and gates each hop against it. Requires the [denoise] extra
     # (pip install -e '.[denoise]'); the noisereduce import is lazy so a default
     # install and the unit suite run without it.
-    _denoise_enabled = _os.environ.get("OPENRECALL_DENOISE_ENABLED", "0") not in (
-        "0", "", "false",
-    )
     _denoiser = None
-    if _denoise_enabled:
+    if cfg.denoise.module == "noisereduce":
         from openrecall_server.ingest.denoise import build_denoiser
         _denoiser = build_denoiser(enabled=True, sample_rate=16000)
         logging.info("denoise: enabled (noisereduce spectral gating)")
@@ -567,7 +526,7 @@ def main() -> None:
         return _bpf(
             window_ms=args.window_ms,
             hop_ms=args.hop_ms,
-            model=args.model,
+            model=cfg.asr.whisper_mlx.model,
             whisper_config=agent_config.whisper,
             asr_config=agent_config.asr,
             speaker_identifier=speaker_identifier,
@@ -602,7 +561,7 @@ def main() -> None:
         print(f"inference: REMOTE at {agent_config.inference.url} "
               f"(timeout {agent_config.inference.timeout_s}s, {detail})")
 
-        # The two processes pick their ASR engine from their own environments,
+        # The two processes pick their ASR engine from their own config.toml files,
         # and nothing reconciles them. The gateway still derives *scheduling*
         # locally — window/hop above, and hop-vs-utterance mode — while the
         # engine is whatever the service chose. A mismatch is silent and
@@ -628,14 +587,14 @@ def main() -> None:
             logging.error(
                 "ASR BACKEND MISMATCH: this gateway schedules for the %r family "
                 "(window=%sms hop=%sms) but the inference service runs %s (%r "
-                "family). Set OPENRECALL_ASR_BACKEND compatibly in both "
-                "processes; otherwise expect dropped audio packets or "
+                "family). Set [asr] module compatibly in both "
+                "processes' config.toml; otherwise expect dropped audio packets or "
                 "duplicated words.",
                 _family, args.window_ms, args.hop_ms, remote_asr, _remote_family,
             )
     else:
         print("inference: in-process "
-              "(set OPENRECALL_INFERENCE_URL to use the inference service)")
+              "(set [asr] url to use the inference service)")
 
     # --- MCP (spec §5.2) -------------------------------------------------
     # A *second* bearer token, distinct from the relay's: the hermes
@@ -683,8 +642,7 @@ def main() -> None:
         # one is a configuration error, not a silent downgrade.
         raise SystemExit(
             f"{_backend!r} is not available yet: Phase 2 ships no Hermes "
-            f"transport. Set [agent] backend = \"planner\" (or unset "
-            f"OPENRECALL_AGENT_BACKEND) until Phase 3 installs one."
+            f"transport. Set [agent] module = \"planner\" until Phase 3 installs one."
         )
 
     app = build_app(
@@ -727,6 +685,7 @@ def main() -> None:
         settings_store=settings_store,
         blob_store=blob_store,
         vision=vision_pipeline,
+        vision_config=to_vision_config(cfg),
         session_timeline=session_timeline,
         liveness=liveness,
         reconciler=reconciler,
@@ -802,7 +761,7 @@ def main() -> None:
             else:
                 print(
                     "speaker recognition DISABLED "
-                    "(set OPENRECALL_SPEAKER_ENABLED=true to enable)"
+                    "(set [speaker] module = \"resemblyzer\" to enable)"
                 )
             print(f"http control API on http://{args.host}:{args.http_port}")
             print(f"gateway listening on ws://{args.host}:{args.port}  "
@@ -825,7 +784,7 @@ def main() -> None:
                 # above, which references UuidIdGenerator before this branch runs
                 # (UnboundLocalError at startup with SPEAKER_ENABLED=true).
 
-                # Stage 2 LLM: dedicated model if OPENRECALL_COMMAND_LLM_MODEL is set,
+                # Stage 2 LLM: dedicated model if [command.llm.openai_compatible] model is set,
                 # else reuse the extractor's shared chat model (llm_chat).
                 if agent_config.command.llm_model:
                     command_llm = OpenAICompatibleChatModel(
@@ -854,7 +813,7 @@ def main() -> None:
                              agent_config.command.require_wearer)
             else:
                 logging.info("command detector disabled "
-                             "(set OPENRECALL_COMMAND_DETECTOR_ENABLED=true to enable)")
+                             "(set [command] enabled = true to enable)")
             await serve(
                 factory,
                 host=args.host,
