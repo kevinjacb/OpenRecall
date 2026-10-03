@@ -137,20 +137,10 @@ def test_build_pipeline_factory_threads_all_whisper_config_fields():
     (not deferred into the mlx-needing factory closure), so a typo in an
     attribute name raises immediately. This pins the threading and guards
     against silent default-fallback on a renamed field."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, WhisperConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({
-        "OPENRECALL_WHISPER_NO_SPEECH_THRESHOLD": "0.7",
-        "OPENRECALL_WHISPER_LOGPROB_THRESHOLD": "-0.8",
-        "OPENRECALL_WHISPER_COMPRESSION_RATIO_THRESHOLD": "3.0",
-        "OPENRECALL_WHISPER_CONDITION_ON_PREVIOUS_TEXT": "true",
-        "OPENRECALL_WHISPER_HALLUCINATION_BLOCKLIST_ENABLED": "false",
-        "OPENRECALL_WHISPER_HALLUCINATION_MAX_WORDS": "6",
-        "OPENRECALL_WHISPER_HALLUCINATION_PHRASES": "thank you, hello",
-        "OPENRECALL_WHISPER_VAD_MODE": "webrtc",
-        "OPENRECALL_WHISPER_VAD_AGGRESSIVENESS": "2",
-    })
+    cfg = AgentConfig(whisper=WhisperConfig(no_speech_threshold=0.7, logprob_threshold=-0.8, compression_ratio_threshold=3.0, condition_on_previous_text=True, hallucination_blocklist_enabled=False, hallucination_max_words=6, hallucination_phrases=('thank you', 'hello'), vad_mode='webrtc', vad_aggressiveness=2))
     # Returns a factory closure; building it must not raise (all attr names
     # are valid). It must NOT call the mlx/opus lazy imports.
     factory = build_pipeline_factory(whisper_config=cfg.whisper)
@@ -192,23 +182,23 @@ def _raw_streamer(factory):
 def test_default_factory_builds_the_whisper_backend():
     """No asr_config (and the default config) must keep the existing path —
     this is the guard that the switch changed nothing by default."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.whisper_streaming import WhisperStreamingBackend
 
     assert isinstance(_streamer_backend(build_pipeline_factory()), WhisperStreamingBackend)
 
-    cfg = load_agent_config({})
+    cfg = AgentConfig()
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
     assert isinstance(_streamer_backend(factory), WhisperStreamingBackend)
 
 
 def test_parakeet_backend_is_built_when_selected(fake_parakeet_loader):
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.parakeet_streaming import ParakeetStreamingBackend
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "parakeet"})
+    cfg = AgentConfig(asr=AsrConfig(backend='parakeet'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend = _streamer_backend(factory)
@@ -219,13 +209,10 @@ def test_parakeet_backend_is_built_when_selected(fake_parakeet_loader):
 
 
 def test_parakeet_model_override_reaches_the_backend(fake_parakeet_loader):
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "parakeet",
-        "OPENRECALL_PARAKEET_MODEL": "mlx-community/parakeet-tdt-1.1b",
-    })
+    cfg = AgentConfig(asr=AsrConfig(backend='parakeet', parakeet_model='mlx-community/parakeet-tdt-1.1b'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     assert _streamer_backend(factory)._model_name == "mlx-community/parakeet-tdt-1.1b"
@@ -234,10 +221,10 @@ def test_parakeet_model_override_reaches_the_backend(fake_parakeet_loader):
 def test_whisper_model_flag_is_not_reused_for_parakeet(fake_parakeet_loader):
     """--model overrides the mlx-whisper repo; handing it to the Parakeet
     loader would fail confusingly, so the flag must be ignored there."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "parakeet"})
+    cfg = AgentConfig(asr=AsrConfig(backend='parakeet'))
     factory = build_pipeline_factory(
         model="mlx-community/whisper-small", whisper_config=cfg.whisper, asr_config=cfg.asr,
     )
@@ -249,15 +236,15 @@ def test_whisper_model_flag_is_not_reused_for_parakeet(fake_parakeet_loader):
 
 
 def test_faster_whisper_backend_is_built_when_selected(fake_faster_whisper_loader):
-    """OPENRECALL_ASR_BACKEND=faster_whisper must reach the in-process path —
+    """[asr] module = "faster_whisper" must reach the in-process path —
     this is the only backend a non-Apple box can run."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.faster_whisper_streaming import (
         FasterWhisperStreamingBackend,
     )
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "faster_whisper"})
+    cfg = AgentConfig(asr=AsrConfig(backend='faster_whisper'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend = _streamer_backend(factory)
@@ -271,15 +258,10 @@ def test_faster_whisper_device_and_compute_type_reach_the_backend(
 ):
     """The device/compute_type pair is the portability switch; if the factory
     drops it, every deployment silently runs the default."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "faster_whisper",
-        "OPENRECALL_FASTER_WHISPER_MODEL": "small.en",
-        "OPENRECALL_FASTER_WHISPER_DEVICE": "cuda",
-        "OPENRECALL_FASTER_WHISPER_COMPUTE_TYPE": "float16",
-    })
+    cfg = AgentConfig(asr=AsrConfig(backend='faster_whisper', faster_whisper_model='small.en', faster_whisper_device='cuda', faster_whisper_compute_type='float16'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend = _streamer_backend(factory)
@@ -292,14 +274,10 @@ def test_faster_whisper_gets_the_whisper_noise_filters(fake_faster_whisper_loade
     """It is the same Whisper decoder, so the server-side filters must be
     threaded in — dropping them would resurrect the phantom-phrase bug on
     every non-Apple deployment."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig, WhisperConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "faster_whisper",
-        "OPENRECALL_WHISPER_NO_SPEECH_THRESHOLD": "0.42",
-        "OPENRECALL_WHISPER_HALLUCINATION_MAX_WORDS": "7",
-    })
+    cfg = AgentConfig(whisper=WhisperConfig(no_speech_threshold=0.42, hallucination_max_words=7), asr=AsrConfig(backend='faster_whisper'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend = _streamer_backend(factory)
@@ -314,11 +292,11 @@ def test_faster_whisper_runs_the_hop_path_not_utterance_mode(
     """Whisper timestamps are stable across overlapping windows, so it takes
     the rolling-window streamer (Parakeet's utterance mode exists for the
     opposite reason)."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.streaming_transcriber import StreamingTranscriber
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "faster_whisper"})
+    cfg = AgentConfig(asr=AsrConfig(backend='faster_whisper'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     assert isinstance(_raw_streamer(factory), StreamingTranscriber)
@@ -329,10 +307,10 @@ def test_whisper_model_flag_is_not_reused_for_faster_whisper(
 ):
     """--model overrides the *mlx* repo id; a CT2 model id is a different
     namespace, so handing it over would fail confusingly."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "faster_whisper"})
+    cfg = AgentConfig(asr=AsrConfig(backend='faster_whisper'))
     factory = build_pipeline_factory(
         model="mlx-community/whisper-small",
         whisper_config=cfg.whisper, asr_config=cfg.asr,
@@ -355,10 +333,10 @@ def test_factory_shares_one_faster_whisper_model_across_sessions(monkeypatch):
     )
     monkeypatch.setattr(fw, "warmup_model", lambda model: None)
 
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "faster_whisper"})
+    cfg = AgentConfig(asr=AsrConfig(backend='faster_whisper'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend1 = _streamer_backend(factory)
@@ -378,7 +356,7 @@ def test_faster_whisper_cache_entry_cannot_collide_with_the_whisper_path(
     model name, an operator naming both the same would hand the CT2 backend a
     str where a loaded model belongs — and it would fail on the first packet,
     in a worker thread."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
     shared_name = "mlx-community/whisper-large-v3-turbo"
@@ -387,10 +365,7 @@ def test_faster_whisper_cache_entry_cannot_collide_with_the_whisper_path(
     whisper_factory = build_pipeline_factory(model=shared_name)
     assert _streamer_backend(whisper_factory)._model == shared_name
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "faster_whisper",
-        "OPENRECALL_FASTER_WHISPER_MODEL": shared_name,
-    })
+    cfg = AgentConfig(asr=AsrConfig(backend='faster_whisper', faster_whisper_model=shared_name))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     loaded = _streamer_backend(factory)._model
@@ -400,14 +375,11 @@ def test_faster_whisper_cache_entry_cannot_collide_with_the_whisper_path(
 def test_switching_back_to_whisper_restores_the_filters():
     """The revert path: flipping the env var back rebuilds the Whisper
     backend with its noise filters intact."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig, WhisperConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.whisper_streaming import WhisperStreamingBackend
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "whisper",
-        "OPENRECALL_WHISPER_NO_SPEECH_THRESHOLD": "0.7",
-    })
+    cfg = AgentConfig(whisper=WhisperConfig(no_speech_threshold=0.7), asr=AsrConfig(backend='whisper'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend = _streamer_backend(factory)
@@ -420,14 +392,10 @@ def test_vad_gate_applies_to_the_parakeet_hop_path_too(fake_parakeet_loader):
     be wired when Parakeet runs the rolling-window (hop) path. Utterance mode
     (the parakeet default) has no per-hop ASR call to gate — its min-speech
     check covers silence — so the gate only applies with mode=hop."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig, WhisperConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "parakeet",
-        "OPENRECALL_ASR_MODE": "hop",
-        "OPENRECALL_WHISPER_VAD_MODE": "webrtc",
-    })
+    cfg = AgentConfig(whisper=WhisperConfig(vad_mode='webrtc'), asr=AsrConfig(backend='parakeet', mode='hop'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     assert _raw_streamer(factory)._vad is not None
@@ -438,11 +406,11 @@ def test_parakeet_defaults_to_utterance_mode(fake_parakeet_loader):
     per utterance, no overlapping re-transcription (the rolling-window dedup
     fails on Parakeet's unstable cross-call token timestamps — real-device
     evidence 2026-08-29)."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.utterance_transcriber import UtteranceTranscriber
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "parakeet"})
+    cfg = AgentConfig(asr=AsrConfig(backend='parakeet'))
     assert cfg.asr.resolved_mode() == "utterance"
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
     pipe = factory(0)
@@ -452,9 +420,9 @@ def test_parakeet_defaults_to_utterance_mode(fake_parakeet_loader):
 def test_whisper_defaults_to_hop_mode():
     """Whisper keeps the rolling-window path (its word timestamps are stable
     enough for the streaming dedup, and its filters are tuned for it)."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig
 
-    cfg = load_agent_config({})
+    cfg = AgentConfig()
     assert cfg.asr.resolved_mode() == "hop"
 
 
@@ -478,10 +446,10 @@ def test_factory_shares_one_parakeet_model_across_sessions(monkeypatch):
     monkeypatch.setattr(ps, "load_model", lambda name: loads.append(name) or FakeModel())
     monkeypatch.setattr(ps, "warmup_model", lambda model: None)
 
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({"OPENRECALL_ASR_BACKEND": "parakeet"})
+    cfg = AgentConfig(asr=AsrConfig(backend='parakeet'))
     factory = build_pipeline_factory(whisper_config=cfg.whisper, asr_config=cfg.asr)
 
     backend1 = _streamer_backend(factory)  # factory(0) — first session, loads
@@ -530,11 +498,11 @@ def _http_backend_cls():
 
 def test_no_inference_url_keeps_the_in_process_backend():
     """An InferenceConfig with url unset is the default path — unchanged."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
     from openrecall_server.ingest.whisper_streaming import WhisperStreamingBackend
 
-    cfg = load_agent_config({})
+    cfg = AgentConfig()
     factory = build_pipeline_factory(
         whisper_config=cfg.whisper, asr_config=cfg.asr,
         inference_config=cfg.inference,
@@ -543,10 +511,10 @@ def test_no_inference_url_keeps_the_in_process_backend():
 
 
 def test_inference_url_selects_the_http_backend():
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, InferenceConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({"OPENRECALL_INFERENCE_URL": "http://box:8767"})
+    cfg = AgentConfig(inference=InferenceConfig(url='http://box:8767'))
     factory = build_pipeline_factory(
         whisper_config=cfg.whisper, asr_config=cfg.asr,
         inference_config=cfg.inference,
@@ -560,13 +528,10 @@ def test_inference_url_selects_the_http_backend():
 def test_http_backend_carries_the_configured_timeout():
     """A client built without the configured timeout silently uses the
     client module's 30 s default, which is not what the operator asked for."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, InferenceConfig
     from openrecall_server.gateway.adapter import build_pipeline_factory
 
-    cfg = load_agent_config({
-        "OPENRECALL_INFERENCE_URL": "http://box:8767",
-        "OPENRECALL_INFERENCE_TIMEOUT_S": "12.5",
-    })
+    cfg = AgentConfig(inference=InferenceConfig(url='http://box:8767', timeout_s=12.5))
     factory = build_pipeline_factory(
         whisper_config=cfg.whisper, asr_config=cfg.asr,
         inference_config=cfg.inference,
@@ -598,9 +563,9 @@ def test_inference_url_never_constructs_the_in_process_backend(monkeypatch):
     monkeypatch.setattr(ws, "WhisperStreamingBackend", _boom)
     monkeypatch.setattr(ps, "ParakeetStreamingBackend", _boom)
 
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, InferenceConfig
 
-    cfg = load_agent_config({"OPENRECALL_INFERENCE_URL": "http://box:8767"})
+    cfg = AgentConfig(inference=InferenceConfig(url='http://box:8767'))
     factory = adapter.build_pipeline_factory(
         whisper_config=cfg.whisper, asr_config=cfg.asr,
         inference_config=cfg.inference,
@@ -611,7 +576,7 @@ def test_inference_url_never_constructs_the_in_process_backend(monkeypatch):
 
 def test_inference_url_wins_over_the_parakeet_backend_switch(monkeypatch):
     """Which engine runs is the inference service's business once the work is
-    remote; OPENRECALL_ASR_BACKEND there selects it. The gateway must not try
+    remote; [asr] module there selects it. The gateway must not try
     to load Parakeet locally as well."""
     import openrecall_server.gateway.adapter as adapter
     import openrecall_server.ingest.parakeet_streaming as ps
@@ -622,12 +587,9 @@ def test_inference_url_wins_over_the_parakeet_backend_switch(monkeypatch):
     monkeypatch.setattr(adapter, "get_shared_model", _boom)
     monkeypatch.setattr(ps, "ParakeetStreamingBackend", _boom)
 
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, AsrConfig, InferenceConfig
 
-    cfg = load_agent_config({
-        "OPENRECALL_ASR_BACKEND": "parakeet",
-        "OPENRECALL_INFERENCE_URL": "http://box:8767",
-    })
+    cfg = AgentConfig(asr=AsrConfig(backend='parakeet'), inference=InferenceConfig(url='http://box:8767'))
     factory = adapter.build_pipeline_factory(
         whisper_config=cfg.whisper, asr_config=cfg.asr,
         inference_config=cfg.inference,
@@ -646,14 +608,14 @@ def test_inference_url_wins_over_the_parakeet_backend_switch(monkeypatch):
 
 
 def test_no_inference_url_keeps_the_in_process_embedder():
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig
     from openrecall_server.gateway.adapter import build_speaker_identifier
     from openrecall_server.ingest.speaker_config import SpeakerConfig
     from openrecall_server.ingest.speaker_embedder import ResemblyzerSpeakerEmbedder
     from openrecall_server.memory.speaker_registry import InMemorySpeakerRegistry
 
     scfg = SpeakerConfig(enabled=True)
-    cfg = load_agent_config({})
+    cfg = AgentConfig()
     ident = build_speaker_identifier(
         scfg, InMemorySpeakerRegistry(scfg), embedder=None,
         inference_config=cfg.inference,
@@ -662,17 +624,14 @@ def test_no_inference_url_keeps_the_in_process_embedder():
 
 
 def test_inference_url_selects_the_http_embedder():
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, InferenceConfig
     from openrecall_server.gateway.adapter import build_speaker_identifier
     from openrecall_server.inference.client import HttpSpeakerEmbedder
     from openrecall_server.ingest.speaker_config import SpeakerConfig
     from openrecall_server.memory.speaker_registry import InMemorySpeakerRegistry
 
     scfg = SpeakerConfig(enabled=True)
-    cfg = load_agent_config({
-        "OPENRECALL_INFERENCE_URL": "http://box:8767",
-        "OPENRECALL_INFERENCE_TIMEOUT_S": "12.5",
-    })
+    cfg = AgentConfig(inference=InferenceConfig(url='http://box:8767', timeout_s=12.5))
     ident = build_speaker_identifier(
         scfg, InMemorySpeakerRegistry(scfg), embedder=None,
         inference_config=cfg.inference,
@@ -686,14 +645,14 @@ def test_inference_url_selects_the_http_embedder():
 def test_explicit_embedder_still_wins_over_the_inference_url():
     """``embedder="fake"`` is the explicit test override; a url must not
     silently replace an embedder the caller handed in."""
-    from openrecall_server.agent.config import load_agent_config
+    from openrecall_server.agent.config import AgentConfig, InferenceConfig
     from openrecall_server.gateway.adapter import build_speaker_identifier
     from openrecall_server.ingest.speaker_config import SpeakerConfig
     from openrecall_server.ingest.speaker_embedder import FakeSpeakerEmbedder
     from openrecall_server.memory.speaker_registry import InMemorySpeakerRegistry
 
     scfg = SpeakerConfig(enabled=True)
-    cfg = load_agent_config({"OPENRECALL_INFERENCE_URL": "http://box:8767"})
+    cfg = AgentConfig(inference=InferenceConfig(url='http://box:8767'))
     ident = build_speaker_identifier(
         scfg, InMemorySpeakerRegistry(scfg), embedder="fake",
         inference_config=cfg.inference,

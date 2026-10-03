@@ -1,14 +1,15 @@
 """OpenAI-compatible embedder — the provider-agnostic Embedder.
 
 Mirrors the chat client: one concrete embedder that talks to any OpenAI-compatible
-``/embeddings`` endpoint, local (Ollama, mlx) or cloud, chosen by OPENRECALL_EMBED_*
-config. No embedding model is hardcoded. Wire shape, env config, and response
-parsing are pure and unit-tested; only :meth:`embed` does I/O (lazy ``httpx``).
+``/embeddings`` endpoint, local (Ollama, mlx) or cloud, chosen by
+``[embed.openai_compatible]`` config. No embedding model is hardcoded. Wire shape,
+config, and response parsing are pure and unit-tested; only :meth:`embed` does I/O
+(lazy ``httpx``).
 """
 
 from __future__ import annotations
 
-from typing import Mapping, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 DEFAULT_BASE_URL = "http://localhost:11434/v1"  # Ollama's OpenAI-compatible endpoint
 
@@ -35,17 +36,6 @@ class OpenAICompatibleEmbedder:
         self.model = model
         self.api_key = api_key
         self.timeout = timeout
-
-    @classmethod
-    def from_env(cls, env: Mapping[str, str]) -> "OpenAICompatibleEmbedder":
-        model = env.get("OPENRECALL_EMBED_MODEL")
-        if not model:
-            raise ValueError("OPENRECALL_EMBED_MODEL is required (the embedding model name)")
-        return cls(
-            base_url=env.get("OPENRECALL_EMBED_BASE_URL", DEFAULT_BASE_URL),
-            model=model,
-            api_key=env.get("OPENRECALL_EMBED_API_KEY"),
-        )
 
     def _endpoint(self) -> str:
         return f"{self.base_url}/embeddings"

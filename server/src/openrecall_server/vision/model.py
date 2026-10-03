@@ -3,14 +3,14 @@
 Captions an image via the multimodal chat format (a user message carrying a text
 prompt and an image as a base64 data URL). Any vision model that speaks the
 OpenAI-compatible API works — local Qwen2.5-VL (mlx_vlm / Ollama) or a cloud model —
-chosen by OPENRECALL_VLM_* config. No vision model is hardcoded. Wire shape and config
+chosen by ``[vision.openai_compatible]`` config. No vision model is hardcoded. Wire shape and config
 are pure and unit-tested; only :meth:`caption` does I/O (lazy ``httpx``).
 """
 
 from __future__ import annotations
 
 import base64
-from typing import Mapping, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 DEFAULT_BASE_URL = "http://localhost:11434/v1"
 DEFAULT_PROMPT = (
@@ -43,17 +43,6 @@ class OpenAICompatibleVisionModel:
         self.prompt = prompt
         self.temperature = temperature
         self.timeout = timeout
-
-    @classmethod
-    def from_env(cls, env: Mapping[str, str]) -> "OpenAICompatibleVisionModel":
-        model = env.get("OPENRECALL_VLM_MODEL")
-        if not model:
-            raise ValueError("OPENRECALL_VLM_MODEL is required (the vision model name)")
-        return cls(
-            base_url=env.get("OPENRECALL_VLM_BASE_URL", DEFAULT_BASE_URL),
-            model=model,
-            api_key=env.get("OPENRECALL_VLM_API_KEY"),
-        )
 
     def _endpoint(self) -> str:
         return f"{self.base_url}/chat/completions"
@@ -102,7 +91,7 @@ class OpenAICompatibleVisionModel:
 class DummyVisionModel:
     """Offline stand-in for tests/CI: captions everything with a constant.
 
-    Selected when ``OPENRECALL_VLM_MODEL == "dummy"`` (mirrors the dummy
+    Selected when ``[vision.openai_compatible] model = "dummy"`` (mirrors the dummy
     LLM/embed convention) so the gateway boots vision without an Ollama server.
     """
 

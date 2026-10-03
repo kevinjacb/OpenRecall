@@ -7,9 +7,9 @@ the same memories a live session would. Reads capture events past the
 session's extraction cursor, extracts/ embeds/ indexes them, and advances the
 cursor (H7: only after extraction + indexing both succeed).
 
-The model is whatever you configure — local or cloud — via env vars (no model
-is hardcoded), the same ``OPENRECALL_LLM_*`` / ``OPENRECALL_EMBED_*`` vars as
-``run_gateway.py``. Export them first, e.g. ``set -a; source .env; set +a``.
+The model is whatever you configure — local or cloud — via config.toml (no model
+is hardcoded): the same ``[llm.openai_compatible]`` / ``[embed.openai_compatible]``
+keys as ``run_gateway.py``.
 
     pip install -e '.[llm]'
     python scripts/extract_memories.py --session <session_id>

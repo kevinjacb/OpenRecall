@@ -62,7 +62,7 @@ from .streaming_transcriber import Segment, StreamingTranscriber
 # without punctuation. 1000 ms is a reliable inter-sentence pause; below it,
 # words flow as one sentence. The previous 400 ms fired inside a natural
 # thinking pause and split mid-thought utterances. Tunable via
-# OPENRECALL_SENTENCE_PAUSE_MS.
+# ``[sentence] pause_ms``.
 DEFAULT_PAUSE_MS = 1000
 
 # Safety caps so a run-on with no punctuation and no pause cannot grow a

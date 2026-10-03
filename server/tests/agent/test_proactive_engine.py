@@ -239,24 +239,15 @@ async def test_engine_set_ws_sender_swaps_target():
 # --- plan timeout config ----------------------------------------------------
 
 
-def test_plan_timeout_from_env_defaults_to_8s():
-    from openrecall_server.agent.proactive import (
-        plan_timeout_from_env, DEFAULT_PLAN_TIMEOUT_S,
-    )
+def test_default_plan_timeout_is_8s():
+    from openrecall_server.agent.proactive import DEFAULT_PLAN_TIMEOUT_S
     assert DEFAULT_PLAN_TIMEOUT_S == 8.0
-    assert plan_timeout_from_env({}) == 8.0
 
 
-def test_plan_timeout_from_env_reads_override():
-    from openrecall_server.agent.proactive import plan_timeout_from_env
-    assert plan_timeout_from_env({"OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S": "5.0"}) == 5.0
-
-
-def test_plan_timeout_from_env_rejects_nonpositive_and_nonnumeric():
-    from openrecall_server.agent.proactive import plan_timeout_from_env
-    with pytest.raises(ValueError):
-        plan_timeout_from_env({"OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S": "0"})
-    with pytest.raises(ValueError):
-        plan_timeout_from_env({"OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S": "-1"})
-    with pytest.raises(ValueError):
-        plan_timeout_from_env({"OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S": "notanum"})
+def test_plan_timeout_must_be_positive():
+    """The >0 rule now lives on the config section (it was the old env loader)."""
+    from openrecall_server.config.schema import ProactiveSection
+    assert ProactiveSection().plan_timeout_s == 8.0
+    for bad in (0, -1):
+        with pytest.raises(ValueError):
+            ProactiveSection(plan_timeout_s=bad)

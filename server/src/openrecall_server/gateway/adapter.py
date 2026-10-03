@@ -84,7 +84,7 @@ def build_speaker_identifier(cfg, registry, embedder=None, inference_config=None
 
     The factory wires ``None`` into the pipeline when speaker ID is off, so
     the rollout guard is structural: zero embed calls and ``speaker=None`` on
-    every Transcript when ``OPENRECALL_SPEAKER_ENABLED=false``.
+    every Transcript when ``[speaker] module = "none"``.
 
     ``embedder``: ``None`` -> select from ``cfg.embed_model`` (``"resemblyzer"``
     -> the real backend, ``""``/``"fake"`` -> the deterministic fake); the
@@ -182,7 +182,7 @@ def build_pipeline_factory(
     :class:`HttpStreamingBackend` instead: the same ``StreamingBackend``
     Protocol over HTTP, with the model living in the inference service. Which
     engine runs is then that process's business (it reads the same
-    ``OPENRECALL_ASR_BACKEND``); scheduling — hop vs utterance, the rolling
+    ``[asr] module``); scheduling — hop vs utterance, the rolling
     buffer, the committed cursor — stays here, above the seam.
 
     Set ``use_streaming=False`` for the legacy hard-cut path (only used
@@ -305,7 +305,7 @@ def build_pipeline_factory(
                     # `model` (the --model CLI flag) is the mlx-whisper repo
                     # override and is deliberately NOT reused here: pointing the
                     # Parakeet loader at a Whisper repo would fail confusingly.
-                    # The Parakeet repo has its own knob (OPENRECALL_PARAKEET_MODEL).
+                    # The Parakeet repo has its own knob (``[asr.parakeet] model``).
                     _parakeet_name = parakeet_model or DEFAULT_PARAKEET_MODEL
                     parakeet_kwargs = {}
                     try:

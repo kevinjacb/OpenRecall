@@ -287,7 +287,7 @@ class StreamingTranscriber:
                 logger.warning(
                     "vad_mode='webrtc' requested but the 'webrtcvad' package "
                     "is not installed; install it (`pip install webrtcvad`) or "
-                    "unset OPENRECALL_WHISPER_VAD_MODE. The VAD gate is "
+                    "remove vad_mode from the ASR module's table. The VAD gate is "
                     "disabled — Whisper will run on every hop as before."
                 )
                 self._vad = None

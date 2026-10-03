@@ -126,15 +126,15 @@ def _is_hallucinated_repetition(words: list[dict]) -> bool:
 #
 # Built from Whisper's documented silent-audio hallucinations + the phrases
 # this device's user observed in production. Tunable via
-# ``OPENRECALL_WHISPER_HALLUCINATION_PHRASES`` (comma-separated; overrides).
+# ``hallucination_phrases`` in the ASR module's table (overrides).
 #
 # Deliberately EXCLUDES bare common greetings ("hello", "hi"): a text
 # blocklist cannot tell a real isolated greeting from a phantom one, and
 # dropping a real "Hello." is a worse failure mode than the user fixing
-# the phantom case with one env line. "thank you" is included because the
+# the phantom case with one config line. "thank you" is included because the
 # user reported it and an isolated "thank you." on a memory wearable is
 # far more often a sign-off phantom than real speech. To block "hello" on
-# a device that hallucinates it, set OPENRECALL_WHISPER_HALLUCINATION_PHRASES
+# a device that hallucinates it, set ``hallucination_phrases``
 # to the full desired list, or enable the spectral VAD gate (vad_mode).
 _DEFAULT_HALLUCINATION_PHRASES = (
     "thank you",

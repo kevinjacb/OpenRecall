@@ -20,9 +20,8 @@ not the legacy per-event extractor, so it forms the same memories a live
 session would. The atom store and index are idempotent on ``atom_id``, so
 re-running is safe — already-stored atoms are not duplicated.
 
-The LLM + embedder are configured via the same ``OPENRECALL_LLM_*`` / ``OPENRECALL_EMBED_*``
-env vars as ``run_gateway.py`` (no model is hardcoded). Export them first —
-e.g. ``set -a; source .env; set +a`` — the same way you launch the gateway.
+The LLM + embedder are configured via the same ``[llm.openai_compatible]`` / ``[embed.openai_compatible]``
+keys in config.toml as ``run_gateway.py`` (no model is hardcoded).
 
     pip install -e '.[llm]'
     python scripts/reextract.py --events-db data/events.db

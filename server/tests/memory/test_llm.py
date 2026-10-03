@@ -9,6 +9,9 @@ env, so pointing at local Gemma/Qwen (Ollama, mlx_lm.server) or a cloud model
 
 import pytest
 
+from openrecall_server.config.bridge import build_chat_model
+from openrecall_server.config.errors import ConfigError
+from openrecall_server.config.schema import AppConfig
 from openrecall_server.memory.llm import OpenAICompatibleChatModel
 
 
@@ -38,23 +41,25 @@ def test_base_url_trailing_slash_is_normalised():
     assert m._endpoint() == "http://x/v1/chat/completions"
 
 
-def test_from_env_reads_model_base_url_and_key():
-    env = {
-        "OPENRECALL_LLM_BASE_URL": "http://localhost:11434/v1",
-        "OPENRECALL_LLM_MODEL": "gemma2",
-        "OPENRECALL_LLM_API_KEY": "secret",
-    }
+def test_config_builds_the_model_base_url_and_key():
+    cfg = AppConfig.model_validate({"llm": {"openai_compatible": {
+        "base_url": "http://localhost:11434/v1", "model": "gemma2", "api_key": "secret"}}})
 
-    m = OpenAICompatibleChatModel.from_env(env)
+    m = build_chat_model(cfg.llm)
 
     assert m.model == "gemma2"
     assert m._endpoint() == "http://localhost:11434/v1/chat/completions"
     assert m._headers()["Authorization"] == "Bearer secret"
 
 
-def test_from_env_requires_a_model():
-    with pytest.raises(ValueError):
-        OpenAICompatibleChatModel.from_env({"OPENRECALL_LLM_BASE_URL": "http://x/v1"})
+def test_config_defaults_to_the_ollama_base_url():
+    cfg = AppConfig.model_validate({"llm": {"openai_compatible": {"model": "m"}}})
+    assert build_chat_model(cfg.llm).base_url == "http://localhost:11434/v1"
+
+
+def test_config_requires_a_model():
+    with pytest.raises(ConfigError, match="model is required"):
+        build_chat_model(AppConfig().llm)
 
 
 # --- unreachable endpoint -----------------------------------------------------

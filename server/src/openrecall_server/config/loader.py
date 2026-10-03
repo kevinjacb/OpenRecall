@@ -17,9 +17,9 @@ from .errors import ConfigError
 from .legacy import check_legacy_env, check_legacy_file
 from .schema import AppConfig
 
-ENV_PREFIX = "OPENRECALL" + "__"
+ENV_PREFIX = "OPENRECALL__"
 #: Environment variable name for specifying the config file path
-CONFIG_PATH_ENV = "OPENRECALL" + "_CONFIG"
+CONFIG_PATH_ENV = "OPENRECALL_CONFIG"
 
 
 @dataclass(frozen=True)

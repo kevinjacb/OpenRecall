@@ -1,6 +1,6 @@
 """Rollout guard for speaker recognition.
 
-When OPENRECALL_SPEAKER_ENABLED=false the gateway must wire NO SpeakerIdentifier
+When [speaker] module = "none" the gateway must wire NO SpeakerIdentifier
 into the pipeline — zero embed calls and speaker=None on every Transcript.
 ``build_speaker_identifier`` centralizes that decision so the rollout guard is
 structural, not a runtime branch the hot path has to check.
@@ -45,7 +45,7 @@ def test_resemblyzer_model_yields_resemblyzer_embedder():
 def test_unset_embed_model_yields_the_real_embedder():
     """Enabled speaker ID with no embed_model configured must fingerprint
     with the REAL backend. The old unset->fake semantics were a production
-    footgun: a lost OPENRECALL_SPEAKER_EMBED_MODEL env var silently minted
+    footgun: a lost speaker embed-model setting silently minted
     hundreds of garbage 16-dim speakers (real-device incident 2026-08-29).
     The fake now requires an explicit embed_model="fake"."""
     from openrecall_server.ingest.speaker_embedder import ResemblyzerSpeakerEmbedder

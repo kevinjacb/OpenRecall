@@ -10,7 +10,7 @@ Fires two nudges through the existing ProactiveOutbox -> ProactiveMessage path:
   the phone can render a quick input.
 
 Dedupes per ``speaker_id`` (once per unknown, not every session). Respects
-``OPENRECALL_RATE_LIMIT_PER_MIN``. Never fires when ``OPENRECALL_SPEAKER_ENABLED=false``.
+``[guardrails] rate_limit_per_min``. Never fires when ``[speaker] module = "none"``.
 Best-effort: never re-raises (the worker must not see listener exceptions).
 """
 from __future__ import annotations

@@ -60,9 +60,9 @@ def build_backend(app_cfg):
             ParakeetStreamingBackend,
         )
 
-        # `--model` is the mlx-whisper repo override and is deliberately not
+        # The mlx-whisper repo (`[asr.whisper_mlx] model`) is deliberately not
         # reused here: pointing the Parakeet loader at a Whisper repo would
-        # fail confusingly. Parakeet has its own knob (OPENRECALL_PARAKEET_MODEL).
+        # fail confusingly. Parakeet has its own knob (`[asr.parakeet] model`).
         return ParakeetStreamingBackend(
             model_name=cfg.asr.parakeet_model or DEFAULT_PARAKEET_MODEL)
 
@@ -74,9 +74,9 @@ def build_backend(app_cfg):
 
         w = cfg.whisper
         # The portable path: same Whisper decoder as below, on CTranslate2, so
-        # this service can be the CPU or CUDA container. `--model` is the
-        # mlx-whisper repo override and is deliberately not reused — a CT2 model
-        # id is a different namespace (OPENRECALL_FASTER_WHISPER_MODEL).
+        # this service can be the CPU or CUDA container. The
+        # mlx-whisper repo (`[asr.whisper_mlx] model`) is deliberately not reused
+        # — a CT2 model id is a different namespace (`[asr.faster_whisper] model`).
         # Whisper's noise filters apply verbatim here; the model is constructed
         # lazily on the first transcribe, i.e. on the dedicated ASR thread.
         return FasterWhisperStreamingBackend(

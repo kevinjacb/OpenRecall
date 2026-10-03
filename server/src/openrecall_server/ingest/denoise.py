@@ -17,7 +17,7 @@ accumulates the profile is cached and each hop is gated against it — a fixed
 spectral filter per hop, so the per-hop cost is one STFT/ISTFT rather than a
 re-estimation.
 
-Off by default (``OPENRECALL_DENOISE_ENABLED=true``); the ``noisereduce`` extra
+Off by default (``[denoise] module``); the ``noisereduce`` extra
 is lazy-imported so a default install and the unit suite run without it.
 """
 from __future__ import annotations

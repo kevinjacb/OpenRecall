@@ -2,12 +2,10 @@
 """Ask your memory a question: semantic search over extracted §G atoms.
 
 Indexes any not-yet-indexed atoms (idempotent), then returns the best matches for a
-query. The embedding model is configurable — local or cloud — via env (nothing
-hardcoded):
+query. The embedding model is configurable — local or cloud — via
+config.toml (nothing hardcoded): set model, base_url (default: Ollama) and api_key
+(optional, cloud) under ``[embed.openai_compatible]``.
 
-    export OPENRECALL_EMBED_MODEL=nomic-embed-text                # required
-    export OPENRECALL_EMBED_BASE_URL=http://localhost:11434/v1     # default: Ollama
-    export OPENRECALL_EMBED_API_KEY=...                            # optional (cloud)
     pip install -e '.[llm]'
     python scripts/query_memory.py --session <id> --query "what did he say about tea?"
 """

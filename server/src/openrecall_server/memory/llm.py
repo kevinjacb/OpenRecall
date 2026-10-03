@@ -12,8 +12,6 @@ lazily imports ``httpx`` (the ``llm`` extra).
 from __future__ import annotations
 
 import os
-from typing import Mapping
-
 DEFAULT_BASE_URL = "http://localhost:11434/v1"  # Ollama's OpenAI-compatible endpoint
 
 
@@ -32,19 +30,6 @@ class OpenAICompatibleChatModel:
         self.api_key = api_key
         self.temperature = temperature
         self.timeout = timeout
-
-    @classmethod
-    def from_env(cls, env: Mapping[str, str]) -> "OpenAICompatibleChatModel":
-        """Build from environment: OPENRECALL_LLM_{BASE_URL,MODEL,API_KEY,TEMPERATURE}."""
-        model = env.get("OPENRECALL_LLM_MODEL")
-        if not model:
-            raise ValueError("OPENRECALL_LLM_MODEL is required (the model name to use)")
-        return cls(
-            base_url=env.get("OPENRECALL_LLM_BASE_URL", DEFAULT_BASE_URL),
-            model=model,
-            api_key=env.get("OPENRECALL_LLM_API_KEY"),
-            temperature=float(env.get("OPENRECALL_LLM_TEMPERATURE", "0.2")),
-        )
 
     def _endpoint(self) -> str:
         return f"{self.base_url}/chat/completions"
@@ -112,11 +97,11 @@ def _unreachable_hint(base_url: str, exc: Exception) -> Exception:
             "     OLLAMA_HOST=0.0.0.0:11434 — the same reason the inference",
             "     sidecar needs --host 0.0.0.0.",
             "  3. this process points at the host, not at itself:",
-            "     OPENRECALL_LLM_BASE_URL=http://host.docker.internal:11434/v1",
+            "     [llm.openai_compatible] base_url = 'http://host.docker.internal:11434/v1'",
         ]
     else:
         lines += [
-            "  2. OPENRECALL_LLM_BASE_URL points where the service actually is.",
+            "  2. [llm.openai_compatible] base_url points where the service actually is.",
         ]
     lines += [
         "",

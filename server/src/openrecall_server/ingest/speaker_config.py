@@ -1,38 +1,7 @@
-"""Speaker-recognition config — env-driven, validated at startup.
-
-One frozen seam for every ``OPENRECALL_SPEAKER_*`` number. Loaded once at startup; a
-bad value raises so the gateway refuses to start rather than running with the
-wrong policy. Mirrors agent/config.py.
-"""
+"""Speaker-recognition policy, built from config.toml ``[speaker]``."""
 from __future__ import annotations
 
-from typing import Mapping
-
 from pydantic import BaseModel, ConfigDict, model_validator
-
-ENV_ENABLED = "OPENRECALL_SPEAKER_ENABLED"
-
-
-def _parse_bool(name: str, raw: str) -> bool:
-    if raw.lower() in ("1", "true", "yes", "on"):
-        return True
-    if raw.lower() in ("0", "false", "no", "off"):
-        return False
-    raise ValueError(f"{name}={raw!r} is not a valid boolean")
-
-
-def _parse_float(name: str, raw: str) -> float:
-    try:
-        return float(raw)
-    except ValueError as e:
-        raise ValueError(f"{name}={raw!r} is not a valid float") from e
-
-
-def _parse_int(name: str, raw: str) -> int:
-    try:
-        return int(raw)
-    except ValueError as e:
-        raise ValueError(f"{name}={raw!r} is not a valid integer") from e
 
 
 class SpeakerConfig(BaseModel):
@@ -87,37 +56,3 @@ class SpeakerConfig(BaseModel):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name}={getattr(self, name)} must be > 0")
         return self
-
-
-def load_speaker_config(env: Mapping[str, str]) -> SpeakerConfig:
-    """Build the :class:`SpeakerConfig` from a process environment.
-
-    Call once at startup; pass the result to every configurable consumer. A bad
-    value raises with a clear message; the gateway should refuse to start rather
-    than run with the wrong policy.
-    """
-    kwargs: dict = {}
-    if ENV_ENABLED in env:
-        kwargs["enabled"] = _parse_bool(ENV_ENABLED, env[ENV_ENABLED])
-    if "OPENRECALL_SPEAKER_EMBED_MODEL" in env:
-        kwargs["embed_model"] = env["OPENRECALL_SPEAKER_EMBED_MODEL"]
-    if "OPENRECALL_SPEAKER_EMBED_BASE_URL" in env:
-        kwargs["embed_base_url"] = env["OPENRECALL_SPEAKER_EMBED_BASE_URL"]
-    if "OPENRECALL_SPEAKER_EMBED_API_KEY" in env:
-        kwargs["embed_api_key"] = env["OPENRECALL_SPEAKER_EMBED_API_KEY"]
-    for f in (
-        "confirm_threshold", "tentative_threshold", "cluster_threshold",
-        "ema_alpha", "outlier_trim_pct", "min_confidence",
-    ):
-        envn = f"OPENRECALL_SPEAKER_{f.upper()}"
-        if envn in env:
-            kwargs[f] = _parse_float(envn, env[envn])
-    for f in (
-        "min_speech_ms", "corroborate_n", "corroborate_window_s",
-        "pending_ttl_s", "ring_buffer_n", "coldstart_window_s",
-        "confirm_turns", "name_nudge_turns",
-    ):
-        envn = f"OPENRECALL_SPEAKER_{f.upper()}"
-        if envn in env:
-            kwargs[f] = _parse_int(envn, env[envn])
-    return SpeakerConfig(**kwargs)

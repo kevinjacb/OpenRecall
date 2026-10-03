@@ -2,7 +2,7 @@
 
 The biometric fields (``centroid``, ``embedding_model``, ``dim``) are
 NEVER serialized here. Speaker embeddings never leave the Mac unless
-``OPENRECALL_SPEAKER_EMBED_BASE_URL`` is explicitly set (unchanged).
+a remote embedding endpoint is explicitly configured (unchanged).
 """
 from __future__ import annotations
 

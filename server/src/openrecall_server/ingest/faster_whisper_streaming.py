@@ -57,7 +57,7 @@ Install the extra:
 
     pip install -e '.[fasterwhisper]'
 
-and select it at runtime with ``OPENRECALL_ASR_BACKEND=faster_whisper``.
+and select it at runtime with ``[asr] module = "faster_whisper"``.
 """
 from __future__ import annotations
 

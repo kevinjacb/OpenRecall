@@ -4,7 +4,7 @@ The :class:`ProactiveTriggerEngine` is a listener on the extraction
 worker. After every successful extraction it builds a
 :class:`Proactive` trigger and invokes the planner; a ``RETURN``
 outcome is forwarded to the phone via a :class:`WsSender`. The engine
-is best-effort: a 2-second plan timeout (configurable), every drop
+is best-effort: a plan timeout (default 8s, configurable), every drop
 counted.
 
 The engine never re-raises. A planner crash, a timeout, a
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Mapping, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 from ..contracts.clock import Clock
 from ..contracts.id_generator import IdGenerator
@@ -31,33 +31,10 @@ log = logging.getLogger(__name__)
 
 
 DEFAULT_PLAN_TIMEOUT_S = 8.0
-ENV_PROACTIVE_PLAN_TIMEOUT_S = "OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S"
-
-
-def plan_timeout_from_env(
-    env: Mapping[str, str], default: float = DEFAULT_PLAN_TIMEOUT_S
-) -> float:
-    """Read ``OPENRECALL_PROACTIVE_PLAN_TIMEOUT_S``, validating it is > 0.
-
-    The previous hard-coded 2.0s was an SLA, not a model-grounded budget:
-    a cold local 7B model loads in ~2.1s, so every cold proactive call
-    timed out before generating (``proactive_plan_timeout``). 8.0s fits a
-    cold load + generation on modest hardware while still bounding a
-    stuck planner. Operators can lower/raise it per model without a
-    code change.
-    """
-    raw = env.get(ENV_PROACTIVE_PLAN_TIMEOUT_S)
-    if not raw:
-        return default
-    try:
-        val = float(raw)
-    except ValueError as e:
-        raise ValueError(
-            f"{ENV_PROACTIVE_PLAN_TIMEOUT_S}={raw!r} is not a valid float"
-        ) from e
-    if val <= 0:
-        raise ValueError(f"{ENV_PROACTIVE_PLAN_TIMEOUT_S}={val} must be > 0")
-    return val
+# Why 8s: a cold local 7B model loads in ~2.1s, so the old 2.0s budget timed
+# out every cold proactive call before it generated (``proactive_plan_timeout``).
+# 8s fits a cold load + generation while still bounding a stuck planner.
+# Tunable via ``[proactive] plan_timeout_s``.
 
 
 @runtime_checkable

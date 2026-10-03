@@ -99,8 +99,8 @@ def _resemblyzer_import_hint(exc: ModuleNotFoundError) -> ModuleNotFoundError:
             f"{exc}\n\n"
             "The real speaker embedder is an optional extra:\n\n"
             "    pip install -e '.[speaker]'\n\n"
-            "Or set OPENRECALL_SPEAKER_EMBED_MODEL=fake for the deterministic "
-            "test embedder, or OPENRECALL_SPEAKER_ENABLED=false to turn speaker "
+            'Or set [speaker] module = "fake" for the deterministic '
+            'test embedder, or [speaker] module = "none" to turn speaker '
             "recognition off entirely."
         )
     return exc
@@ -213,9 +213,9 @@ def select_embedder(cfg):
     (Resemblyzer); the deterministic fake requires an EXPLICIT
     ``embed_model="fake"``. The old semantics (unset -> fake) were a
     production footgun: speaker ID enabled without
-    OPENRECALL_SPEAKER_EMBED_MODEL silently fingerprinted with 16-dim hash
+    an explicit embed model silently fingerprinted with 16-dim hash
     embeddings — real-device evidence 2026-08-29: 269 garbage speaker rows
-    minted (dim=16, model "unknown") after the env var was lost on 08-25,
+    minted (dim=16, model "unknown") after the setting was lost on 08-25,
     while every real Resemblyzer row predates it. Enabled speaker ID now
     always means real fingerprinting unless a test explicitly asks for the
     fake. The heavy import stays lazy inside ``_ensure_ready``, so

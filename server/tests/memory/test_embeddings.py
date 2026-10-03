@@ -1,13 +1,16 @@
 """Tests for the model-agnostic embedder's wire shape, config, and response parsing.
 
 Like the chat model, the embedder talks to any OpenAI-compatible ``/embeddings``
-endpoint (local Ollama/mlx, or cloud), chosen by OPENRECALL_EMBED_* config. The HTTP send
-is a thin shell; the pure parts — request shape, env config, and parsing the batched
+endpoint (local Ollama/mlx, or cloud), chosen by [embed.openai_compatible] config. The HTTP
+send is a thin shell; the pure parts — request shape, config, and parsing the batched
 response back into per-input vectors in order — are tested here.
 """
 
 import pytest
 
+from openrecall_server.config.bridge import build_text_embedder
+from openrecall_server.config.errors import ConfigError
+from openrecall_server.config.schema import AppConfig
 from openrecall_server.memory.embeddings import OpenAICompatibleEmbedder
 
 
@@ -34,19 +37,20 @@ def test_parse_returns_vectors_in_input_order():
     assert OpenAICompatibleEmbedder._parse(body, n=2) == [[1.0, 0.0], [0.0, 1.0]]
 
 
-def test_from_env_requires_a_model():
-    with pytest.raises(ValueError):
-        OpenAICompatibleEmbedder.from_env({"OPENRECALL_EMBED_BASE_URL": "http://x/v1"})
+def test_config_requires_a_model():
+    with pytest.raises(ConfigError, match="model is required"):
+        build_text_embedder(AppConfig())
 
 
-def test_from_env_reads_config():
-    e = OpenAICompatibleEmbedder.from_env(
-        {
-            "OPENRECALL_EMBED_BASE_URL": "http://localhost:11434/v1",
-            "OPENRECALL_EMBED_MODEL": "nomic-embed-text",
-            "OPENRECALL_EMBED_API_KEY": "k",
-        }
-    )
+def test_config_builds_the_embedder():
+    cfg = AppConfig.model_validate({"embed": {"openai_compatible": {
+        "base_url": "http://localhost:11434/v1", "model": "nomic-embed-text", "api_key": "k"}}})
+    e = build_text_embedder(cfg)
     assert e.model == "nomic-embed-text"
     assert e._endpoint() == "http://localhost:11434/v1/embeddings"
     assert e._headers()["Authorization"] == "Bearer k"
+
+
+def test_config_defaults_to_the_ollama_base_url():
+    cfg = AppConfig.model_validate({"embed": {"openai_compatible": {"model": "m"}}})
+    assert build_text_embedder(cfg).base_url == "http://localhost:11434/v1"

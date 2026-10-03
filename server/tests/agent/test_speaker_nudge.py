@@ -4,7 +4,7 @@ The listener fires on SessionCompletion: a confirm nudge for the implicit
 "You" once it crosses confirm_turns, and a name nudge for a corroborated but
 unnamed unknown once it crosses name_nudge_turns (carrying a
 propose={kind:"name_speaker", speaker_id}). Dedupes per speaker_id, respects
-the rate limit, and never fires when OPENRECALL_SPEAKER_ENABLED=false.
+the rate limit, and never fires when [speaker] module = "none".
 """
 from __future__ import annotations
 

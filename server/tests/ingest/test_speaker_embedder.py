@@ -136,7 +136,7 @@ def test_a_missing_resemblyzer_names_the_extra_and_the_ways_out():
     exc.name = "resemblyzer"
     out = str(_resemblyzer_import_hint(exc))
     assert "'.[speaker]'" in out
-    assert "OPENRECALL_SPEAKER_ENABLED" in out, (
+    assert '[speaker] module = "none"' in out, (
         "turning speaker recognition off is a legitimate answer and should be "
         "offered")
 

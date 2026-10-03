@@ -160,7 +160,7 @@ class AudioIngestPipeline:
                 sample_rate, hop_ms, window_ms,
             )
         # Sentence coalescing (off by default; enabled by the production
-        # factory via OPENRECALL_SENTENCE_COALESCE). The raw streamer emits
+        # factory per ``[sentence] coalesce``). The raw streamer emits
         # one Segment per hop (~one word at a low-latency hop); the coalescer
         # accumulates those into sentence Segments so each Transcript is a
         # readable sentence, not a single word. The streamer's cursor/dedup
@@ -209,7 +209,7 @@ class AudioIngestPipeline:
         # 20 ms frame — the spectral gate needs STFT-length context. Defaults
         # to a pass-through so a default install (no noisereduce) is unchanged;
         # the production factory wires NoisereduceDenoiser when
-        # OPENRECALL_DENOISE_ENABLED is set.
+        # a ``[denoise]`` module is selected.
         self._denoiser: PcmDenoiser = denoiser if denoiser is not None else NoopDenoiser()
         # Audio persistence (spec §3.1). `persist_audio` defaults to on so
         # Phase 3 stands alone; the `capture.save_audio` setting overrides it
